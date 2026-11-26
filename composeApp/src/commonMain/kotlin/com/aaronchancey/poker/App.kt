@@ -39,7 +39,6 @@ import com.aaronchancey.poker.presentation.sound.SoundManager
 import com.aaronchancey.poker.presentation.sound.SoundPlayer
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.parameter.parametersOf
 
 /**
@@ -48,11 +47,7 @@ import org.koin.core.parameter.parametersOf
  * Uses internal navigation state to switch between Lobby and Room screens.
  * RoomViewModel is created with RoomParams when a room is selected.
  */
-@OptIn(
-    ExperimentalMaterial3ExpressiveApi::class,
-    KoinExperimentalAPI::class,
-    kotlin.uuid.ExperimentalUuidApi::class,
-)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun App() = MaterialExpressiveTheme {
     // Track current room params - null means show lobby

@@ -148,3 +148,5 @@ Server runs on port 8080 (configurable via `PORT` env var). Game state persists 
 - Always use named parameters when putting parameters on separate lines.
 - Generally try to avoid using init blocks
 - Definitely avoid init blocks on view models as they make them very hard to test
+- Prefer composition to inheritance
+- Prefer declarative to imperative programming
