@@ -33,16 +33,16 @@ import com.aaronchancey.poker.kpoker.rake.RakeCalculator
  * @param cardDealer the source of the cards for each hand.
  * @param rakeCalculator the rake rule. If this value is `null`, the game takes no rake.
  */
-open class PokerGame(
-    protected val bettingStructure: BettingStructure,
-    protected val variantStrategy: VariantStrategy,
-    protected val cardDealer: CardDealer = StandardDealer(),
-    protected val rakeCalculator: RakeCalculator? = null,
+class PokerGame(
+    private val bettingStructure: BettingStructure,
+    private val variantStrategy: VariantStrategy,
+    private val cardDealer: CardDealer = StandardDealer(),
+    private val rakeCalculator: RakeCalculator? = null,
 ) {
-    protected var state: GameState = GameState(Table.create("1", "Default", 9))
+    private var state: GameState = GameState(Table.create("1", "Default", 9))
 
-    protected val bettingManager = BettingManager(bettingStructure)
-    protected val eventListeners = mutableListOf<(GameEvent) -> Unit>()
+    private val bettingManager = BettingManager(bettingStructure)
+    private val eventListeners = mutableListOf<(GameEvent) -> Unit>()
 
     val currentState: GameState get() = state
 
@@ -56,7 +56,7 @@ open class PokerGame(
         eventListeners.add(listener)
     }
 
-    protected fun emit(event: GameEvent) {
+    private fun emit(event: GameEvent) {
         eventListeners.forEach { it(event) }
     }
 
@@ -66,7 +66,7 @@ open class PokerGame(
      * Deal hole cards to all active players using the [CardDealer].
      * Override in subclasses only if variant needs custom dealing behavior.
      */
-    open fun dealHoleCards() {
+    fun dealHoleCards() {
         state = state.withPhase(GamePhase.DEALING)
 
         val result = cardDealer.dealHoleCards(state, holeCardCount)
@@ -79,19 +79,19 @@ open class PokerGame(
     }
 
     // Common game flow
-    open fun initialize(table: Table) {
+    fun initialize(table: Table) {
         state = GameState(table = table, variant = gameVariant)
         emit(GameEvent.GameInitialized(state))
     }
 
-    open fun restoreState(gameState: GameState) {
+    fun restoreState(gameState: GameState) {
         // Ensure the restored state has the correct variant for this Game instance
         // This fixes issues where state is deserialized with default variant (Texas Hold'em)
         state = gameState.copy(variant = gameVariant)
         emit(GameEvent.GameInitialized(state))
     }
 
-    open fun updateTable(table: Table) {
+    fun updateTable(table: Table) {
         state = state.withTable(table)
     }
 
@@ -189,7 +189,7 @@ open class PokerGame(
         }
     }
 
-    open fun startHand(): GameState {
+    fun startHand(): GameState {
         require(!state.isHandInProgress) { "Hand already in progress" }
 
         // Reset first so sitOutNextHand converts to SITTING_OUT before the eligibility check
@@ -238,7 +238,7 @@ open class PokerGame(
      *
      * The function also updates [PlayerState.isDealer] for each seated player. Only the new dealer has the value `true`.
      */
-    protected open fun advanceDealer() {
+    private fun advanceDealer() {
         val eligibleSeats = getSortedEligibleSeatNumbers()
         val newDealerSeat = getSeatAtOffset(state.dealerSeatNumber, 1, eligibleSeats)
 
@@ -266,7 +266,7 @@ open class PokerGame(
      * The function sends one [GameEvent.BlindPosted] event with [BlindType.ANTE] for each payment.
      * If the ante is zero, the function does nothing.
      */
-    protected open fun postAntes() {
+    private fun postAntes() {
         val anteAmount = bettingStructure.ante
         if (anteAmount <= 0) return
 
@@ -307,7 +307,7 @@ open class PokerGame(
         }
     }
 
-    protected open fun postBlinds() {
+    private fun postBlinds() {
         val eligibleSeats = getSortedEligibleSeatNumbers()
 
         val smallBlindSeat: Int
@@ -331,7 +331,7 @@ open class PokerGame(
         state = state.withPhase(GamePhase.POSTING_BLINDS)
     }
 
-    protected fun postBlind(seatNumber: Int, amount: ChipAmount, blindType: BlindType) {
+    private fun postBlind(seatNumber: Int, amount: ChipAmount, blindType: BlindType) {
         val seat = state.table.getSeat(seatNumber) ?: return
         val playerState = seat.playerState ?: return
 
@@ -356,7 +356,7 @@ open class PokerGame(
         emit(GameEvent.BlindPosted(playerState.player.id, actualAmount, blindType))
     }
 
-    protected fun startBettingRound(type: BettingRoundType) {
+    private fun startBettingRound(type: BettingRoundType) {
         val round = BettingRound(
             type = type,
             currentBet = if (type == BettingRoundType.PRE_FLOP) bettingStructure.bigBlind else 0.0,
@@ -382,7 +382,7 @@ open class PokerGame(
      *
      * If there is no betting round, the function does nothing.
      */
-    protected fun setNextActor() {
+    private fun setNextActor() {
         val playersInHandCount = state.table.getPlayersInHand().size
         if (playersInHandCount <= 1) {
             endBettingRound()
@@ -436,7 +436,7 @@ open class PokerGame(
         return playerState
     }
 
-    open fun processAction(action: Action): GameState {
+    fun processAction(action: Action): GameState {
         val playerState = requireCurrentActor(action.playerId)
 
         val round = state.bettingRound
@@ -464,7 +464,7 @@ open class PokerGame(
      *
      * @throws IllegalStateException if [action] is a showdown action. Use [processShowdownAction] for these actions.
      */
-    protected fun applyAction(action: Action, playerState: PlayerState): GameState {
+    private fun applyAction(action: Action, playerState: PlayerState): GameState {
         var table = state.table
         var round = state.bettingRound!!
 
@@ -553,7 +553,7 @@ open class PokerGame(
      *
      * @return a changed copy of [table].
      */
-    protected fun resetOtherPlayersActed(table: Table, exceptPlayerId: PlayerId): Table {
+    private fun resetOtherPlayersActed(table: Table, exceptPlayerId: PlayerId): Table {
         var result = table
         for ((number, playerState) in table.occupiedSeats) {
             if (playerState?.player?.id != exceptPlayerId &&
@@ -567,7 +567,7 @@ open class PokerGame(
         return result
     }
 
-    protected open fun endBettingRound() {
+    private fun endBettingRound() {
         // Collect bets into pot
         val playerBets = state.table.occupiedSeats
             .mapNotNull { it.playerState }
@@ -602,7 +602,7 @@ open class PokerGame(
         advancePhase()
     }
 
-    protected open fun advancePhase() {
+    private fun advancePhase() {
         when (state.phase) {
             GamePhase.PRE_FLOP -> {
                 if (usesCommunityCards) {
@@ -651,13 +651,13 @@ open class PokerGame(
         emit(GameEvent.CommunityCardsDealt(result.cards))
     }
 
-    protected open fun dealFlop() = dealCommunityCards(count = 3)
+    private fun dealFlop() = dealCommunityCards(count = 3)
 
-    protected open fun dealTurn() = dealCommunityCards(count = 1)
+    private fun dealTurn() = dealCommunityCards(count = 1)
 
-    protected open fun dealRiver() = dealCommunityCards(count = 1)
+    private fun dealRiver() = dealCommunityCards(count = 1)
 
-    protected open fun finishHand() {
+    private fun finishHand() {
         val playersInHand = state.table.getPlayersInHand()
 
         // If only one player remains, they win (no showdown needed)
@@ -706,7 +706,7 @@ open class PokerGame(
      * - If there was a bet/raise on the river: last aggressor shows first (they must show)
      * - If river was checked down: first active player left of dealer shows first
      */
-    protected open fun getFirstShowdownActorSeat(): Int {
+    private fun getFirstShowdownActorSeat(): Int {
         val playersInHand = state.table.occupiedSeats
             .filter { it.playerState?.status in listOf(PlayerStatus.ACTIVE, PlayerStatus.ALL_IN) }
             .sortedBy { it.number }
@@ -779,7 +779,7 @@ open class PokerGame(
      * Determines the next showdown actor seat after the current one.
      * Cycles clockwise through players who still have PENDING showdown status.
      */
-    protected fun getNextShowdownActorSeat(): Int? {
+    private fun getNextShowdownActorSeat(): Int? {
         val pendingPlayers = getPendingShowdownSeats()
             .map { it.number }
             .sorted()
@@ -804,7 +804,7 @@ open class PokerGame(
     /**
      * Process a showdown action (Show, Muck, or Collect).
      */
-    open fun processShowdownAction(action: Action): GameState {
+    fun processShowdownAction(action: Action): GameState {
         require(state.phase == GamePhase.SHOWDOWN) { "Not in showdown phase" }
         require(action is Action.Show || action is Action.Muck || action is Action.Collect) {
             "Invalid showdown action"

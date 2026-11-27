@@ -4,14 +4,14 @@ import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGame
+import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PotCollectionTest {
 
-    private fun createGame(): TexasHoldemGame = TexasHoldemGame.noLimit(smallBlind = 1.0, bigBlind = 2.0, ante = 1.0)
+    private fun createGame() = TexasHoldemGames.noLimit(smallBlind = 1.0, bigBlind = 2.0, ante = 1.0)
 
     private fun createTableWithPlayers(): Table {
         var table = Table.create("1", "Test Table", 6)

@@ -5,14 +5,14 @@ import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGame
+import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MidHandJoinTest {
 
-    private fun createGame(): TexasHoldemGame = TexasHoldemGame.noLimit(smallBlind = 10.0, bigBlind = 20.0, ante = 1.0)
+    private fun createGame() = TexasHoldemGames.noLimit(smallBlind = 10.0, bigBlind = 20.0, ante = 1.0)
 
     private fun createTableWithTwoPlayers(): Table {
         var table = Table.create("1", "Test Table", 6)

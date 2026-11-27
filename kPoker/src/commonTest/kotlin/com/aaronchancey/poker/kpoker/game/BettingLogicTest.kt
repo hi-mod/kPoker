@@ -9,6 +9,7 @@ import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
+import com.aaronchancey.poker.kpoker.variants.ShowdownOpsImpl
 import com.aaronchancey.poker.kpoker.variants.TexasHoldemVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,13 +21,15 @@ class BettingLogicTest {
         override fun dealCommunityCards(state: GameState, count: Int, burnFirst: Boolean): DealResult.CommunityCards = DealResult.CommunityCards(state, emptyList())
     }
 
-    class TestStrategy : VariantStrategy {
+    class TestStrategy(private val showdownOps: ShowdownOps) :
+        VariantStrategy,
+        ShowdownOps by showdownOps {
         override val metadata = TexasHoldemVariant
         override val gameVariant = GameVariant.TEXAS_HOLDEM
         override fun evaluateHands(state: GameState): List<Winner> = emptyList()
     }
 
-    private fun createGame(structure: BettingStructure): PokerGame = PokerGame(structure, TestStrategy(), NoOpDealer())
+    private fun createGame(structure: BettingStructure): PokerGame = PokerGame(structure, TestStrategy(ShowdownOpsImpl()), NoOpDealer())
 
     @Test
     fun `test minimum raise updates after a bet`() {

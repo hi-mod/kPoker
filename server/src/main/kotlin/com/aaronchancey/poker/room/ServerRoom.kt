@@ -15,8 +15,8 @@ import com.aaronchancey.poker.kpoker.player.Seat
 import com.aaronchancey.poker.kpoker.player.Table
 import com.aaronchancey.poker.kpoker.rake.PercentageRakeCalculator
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
-import com.aaronchancey.poker.kpoker.variants.OmahaGame
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGame
+import com.aaronchancey.poker.kpoker.variants.OmahaGames
+import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import com.aaronchancey.poker.kpoker.visibility.StandardVisibility
 import com.aaronchancey.poker.kpoker.visibility.VisibilityService
 import com.aaronchancey.poker.persistence.RoomStateData
@@ -125,7 +125,7 @@ class ServerRoom(
     private fun createGame(): PokerGame {
         val rake = createRakeCalculator()
         return when (config.variant) {
-            GameVariant.OMAHA_PL -> OmahaGame.potLimit(
+            GameVariant.OMAHA_PL -> OmahaGames.potLimit(
                 smallBlind = smallBlind,
                 bigBlind = bigBlind,
                 ante = config.ante,
@@ -133,7 +133,7 @@ class ServerRoom(
                 rakeCalculator = rake,
             )
 
-            GameVariant.OMAHA_HILO_PL -> OmahaGame.potLimitHiLo(
+            GameVariant.OMAHA_HILO_PL -> OmahaGames.potLimitHiLo(
                 smallBlind = smallBlind,
                 bigBlind = bigBlind,
                 ante = config.ante,
@@ -141,7 +141,7 @@ class ServerRoom(
                 rakeCalculator = rake,
             )
 
-            GameVariant.TEXAS_HOLDEM_NL -> TexasHoldemGame.noLimit(
+            GameVariant.TEXAS_HOLDEM_NL -> TexasHoldemGames.noLimit(
                 smallBlind = smallBlind,
                 bigBlind = bigBlind,
                 ante = config.ante,
@@ -326,17 +326,14 @@ class ServerRoom(
     }
 
     suspend fun startHandIfReady(): Boolean = mutex.withLock {
-        if (!game.currentState.isHandInProgress) {
-            try {
-                game.startHand()
-                true
-            } catch (_: IllegalArgumentException) {
-                // Not enough eligible players (e.g., after sitOutNextHand converts)
-                false
-            }
-        } else {
+        !game.currentState.isHandInProgress && try {
+            game.startHand()
+            true
+        } catch (_: IllegalArgumentException) {
+            // Not enough eligible players (e.g., after sitOutNextHand converts)
             false
         }
+        // Not enough eligible players (e.g., after sitOutNextHand converts)
     }
 
     // === Broadcasting ===

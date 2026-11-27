@@ -5,7 +5,7 @@ import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGame
+import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,7 +16,7 @@ import kotlin.test.assertNull
  */
 class HandTransitionTest {
 
-    private fun createGame(): TexasHoldemGame = TexasHoldemGame.noLimit(smallBlind = 1.0, bigBlind = 2.0, ante = 1.0)
+    private fun createGame() = TexasHoldemGames.noLimit(smallBlind = 1.0, bigBlind = 2.0, ante = 1.0)
 
     private fun createHeadsUpTable(): Table {
         var table = Table.create("1", "Heads Up Table", 2)
@@ -106,7 +106,7 @@ class HandTransitionTest {
      * Plays a heads-up hand through all betting rounds to reach showdown.
      * Both players check/call through all streets.
      */
-    private fun playToShowdown(game: TexasHoldemGame) {
+    private fun playToShowdown(game: PokerGame) {
         // Pre-flop: SB calls, BB checks
         val preFlopActor = game.currentState.currentActor!!
         game.processAction(Action.Call(preFlopActor.player.id, 1.0))

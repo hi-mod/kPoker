@@ -8,13 +8,14 @@ import com.aaronchancey.poker.kpoker.evaluation.OmahaHandEvaluator
 import com.aaronchancey.poker.kpoker.evaluation.StandardHandEvaluator
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
+import com.aaronchancey.poker.kpoker.game.ShowdownOps
 import com.aaronchancey.poker.kpoker.game.VariantStrategy
 import com.aaronchancey.poker.kpoker.game.Winner
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 
-abstract class BaseVariantStrategy : VariantStrategy {
-    protected fun checkCommonWinners(state: GameState): List<Winner>? {
+class ShowdownOpsImpl : ShowdownOps {
+    override fun checkCommonWinners(state: GameState): List<Winner>? {
         val playersInHand = state.table.getPlayersInHand()
 
         if (playersInHand.size == 1) {
@@ -43,17 +44,17 @@ abstract class BaseVariantStrategy : VariantStrategy {
         return null
     }
 
-    protected fun awardPot(
+    override fun awardPot(
         state: GameState,
         winners: List<Pair<PlayerState, EvaluatedHand>>,
-        potPortion: Double = 1.0,
-        potTypeSuffix: String = "",
+        potPortion: Double,
+        potTypeSuffix: String,
     ): List<Winner> {
         val result = mutableListOf<Winner>()
-        for (pot in state.potManager.pots) {
-            val eligibleWinners = winners.filter { it.first.player.id in pot.eligiblePlayerIds }
+        for ((amount, eligiblePlayerIds, isMain) in state.potManager.pots) {
+            val eligibleWinners = winners.filter { it.first.player.id in eligiblePlayerIds }
             if (eligibleWinners.isNotEmpty()) {
-                val amountForThisGroup = pot.amount * potPortion
+                val amountForThisGroup = amount * potPortion
                 val share = amountForThisGroup / eligibleWinners.size
                 for ((player, hand) in eligibleWinners) {
                     result.add(
@@ -61,7 +62,7 @@ abstract class BaseVariantStrategy : VariantStrategy {
                             playerId = player.player.id,
                             amount = share,
                             handDescription = hand.description(),
-                            potType = (if (pot.isMain) "main" else "side") + potTypeSuffix,
+                            potType = (if (isMain) "main" else "side") + potTypeSuffix,
                         ),
                     )
                 }
@@ -71,7 +72,9 @@ abstract class BaseVariantStrategy : VariantStrategy {
     }
 }
 
-class TexasHoldemStrategy : BaseVariantStrategy() {
+class TexasHoldemStrategy(private val showdownOps: ShowdownOps) :
+    VariantStrategy,
+    ShowdownOps by showdownOps {
     private val handEvaluator = StandardHandEvaluator()
 
     override val metadata = TexasHoldemVariant
@@ -98,7 +101,9 @@ class TexasHoldemStrategy : BaseVariantStrategy() {
 
 class OmahaStrategy(
     private val isHiLo: Boolean = false,
-) : BaseVariantStrategy() {
+    private val showdownOps: ShowdownOps,
+) : VariantStrategy,
+    ShowdownOps by showdownOps {
     private val handEvaluator = OmahaHandEvaluator()
     private val loEvaluator = LoHandEvaluator()
 
@@ -137,29 +142,29 @@ class OmahaStrategy(
         loWinners: List<Pair<PlayerState, EvaluatedHand>>,
     ): List<Winner> {
         val result = mutableListOf<Winner>()
-        for (pot in state.potManager.pots) {
-            val hiShare = if (loWinners.isEmpty()) pot.amount else pot.amount / 2
-            val loShare = pot.amount - hiShare
+        for ((amount, eligiblePlayerIds, isMain) in state.potManager.pots) {
+            val hiShare = if (loWinners.isEmpty()) amount else amount / 2
+            val loShare = amount - hiShare
 
-            val eligibleHi = hiWinners.filter { it.first.player.id in pot.eligiblePlayerIds }
+            val eligibleHi = hiWinners.filter { it.first.player.id in eligiblePlayerIds }
             if (eligibleHi.isNotEmpty()) {
                 val perPlayer = hiShare / eligibleHi.size
                 for ((player, hand) in eligibleHi) {
-                    result.add(Winner(player.player.id, perPlayer, hand.description(), if (pot.isMain) "main-hi" else "side-hi"))
+                    result.add(Winner(player.player.id, perPlayer, hand.description(), if (isMain) "main-hi" else "side-hi"))
                 }
             }
 
             if (loWinners.isNotEmpty()) {
-                val eligibleLo = loWinners.filter { it.first.player.id in pot.eligiblePlayerIds }
+                val eligibleLo = loWinners.filter { it.first.player.id in eligiblePlayerIds }
                 if (eligibleLo.isNotEmpty()) {
                     val perPlayer = loShare / eligibleLo.size
                     for ((player, hand) in eligibleLo) {
-                        result.add(Winner(player.player.id, perPlayer, "Lo: ${hand.description()}", if (pot.isMain) "main-lo" else "side-lo"))
+                        result.add(Winner(player.player.id, perPlayer, "Lo: ${hand.description()}", if (isMain) "main-lo" else "side-lo"))
                     }
                 } else if (eligibleHi.isNotEmpty()) {
                     val perPlayer = loShare / eligibleHi.size
                     for ((player, _) in eligibleHi) {
-                        result.add(Winner(player.player.id, perPlayer, "Hi scoops", if (pot.isMain) "main" else "side"))
+                        result.add(Winner(player.player.id, perPlayer, "Hi scoops", if (isMain) "main" else "side"))
                     }
                 }
             }

@@ -9,12 +9,14 @@ import com.aaronchancey.poker.kpoker.game.GamePhase
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.game.PokerGame
+import com.aaronchancey.poker.kpoker.game.ShowdownOps
 import com.aaronchancey.poker.kpoker.game.VariantStrategy
 import com.aaronchancey.poker.kpoker.game.Winner
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
+import com.aaronchancey.poker.kpoker.variants.ShowdownOpsImpl
 import com.aaronchancey.poker.kpoker.variants.TexasHoldemVariant
 import kotlin.math.abs
 import kotlin.test.Test
@@ -57,7 +59,9 @@ class RakeIntegrationTest {
         ): DealResult.CommunityCards = DealResult.CommunityCards(state, emptyList())
     }
 
-    private class TestStrategy : VariantStrategy {
+    private class TestStrategy(private val showdownOps: ShowdownOps = ShowdownOpsImpl()) :
+        VariantStrategy,
+        ShowdownOps by showdownOps {
         override val metadata = TexasHoldemVariant
         override val gameVariant = GameVariant.TEXAS_HOLDEM
         override fun evaluateHands(state: GameState): List<Winner> = emptyList()
@@ -67,7 +71,7 @@ class RakeIntegrationTest {
         rakeCalculator: RakeCalculator? = null,
     ): PokerGame = PokerGame(
         bettingStructure = BettingStructure.noLimit(smallBlind = 1.0, bigBlind = 2.0),
-        variantStrategy = TestStrategy(),
+        variantStrategy = TestStrategy(ShowdownOpsImpl()),
         cardDealer = NoOpDealer(),
         rakeCalculator = rakeCalculator,
     )

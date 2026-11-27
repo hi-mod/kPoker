@@ -2,6 +2,9 @@ package com.aaronchancey.poker.kpoker.variants
 
 import com.aaronchancey.poker.kpoker.betting.BettingStructure
 import com.aaronchancey.poker.kpoker.core.CardVisibility
+import com.aaronchancey.poker.kpoker.game.PokerGame
+import com.aaronchancey.poker.kpoker.player.ChipAmount
+import com.aaronchancey.poker.kpoker.rake.RakeCalculator
 
 interface PokerVariant {
     val name: String
@@ -29,3 +32,92 @@ data class VariantConfig(
     val variant: PokerVariant,
     val bettingStructure: BettingStructure,
 )
+
+object TexasHoldemGames {
+    fun noLimit(
+        smallBlind: ChipAmount,
+        bigBlind: ChipAmount,
+        ante: ChipAmount = 0.0,
+        minDenomination: ChipAmount = 1.0,
+        rakeCalculator: RakeCalculator? = null,
+    ): PokerGame = PokerGame(
+        bettingStructure = BettingStructure.noLimit(
+            smallBlind,
+            bigBlind,
+            ante = ante,
+            minDenomination = minDenomination,
+        ),
+        variantStrategy = TexasHoldemStrategy(ShowdownOpsImpl()),
+        rakeCalculator = rakeCalculator,
+    )
+
+    fun potLimit(
+        smallBlind: ChipAmount,
+        bigBlind: ChipAmount,
+        ante: ChipAmount = 0.0,
+        minDenomination: ChipAmount = 1.0,
+        rakeCalculator: RakeCalculator? = null,
+    ): PokerGame = PokerGame(
+        bettingStructure = BettingStructure.potLimit(
+            smallBlind,
+            bigBlind,
+            ante = ante,
+            minDenomination = minDenomination,
+        ),
+        variantStrategy = TexasHoldemStrategy(ShowdownOpsImpl()),
+        rakeCalculator = rakeCalculator,
+    )
+
+    fun fixedLimit(
+        smallBlind: ChipAmount,
+        bigBlind: ChipAmount,
+        ante: ChipAmount = 0.0,
+        minDenomination: ChipAmount = 1.0,
+        rakeCalculator: RakeCalculator? = null,
+    ): PokerGame = PokerGame(
+        BettingStructure.fixedLimit(
+            smallBlind,
+            bigBlind,
+            ante = ante,
+            minDenomination = minDenomination,
+        ),
+        variantStrategy = TexasHoldemStrategy(ShowdownOpsImpl()),
+        rakeCalculator = rakeCalculator,
+    )
+}
+
+object OmahaGames {
+    fun potLimit(
+        smallBlind: ChipAmount,
+        bigBlind: ChipAmount,
+        ante: ChipAmount = 0.0,
+        minDenomination: ChipAmount = 1.0,
+        rakeCalculator: RakeCalculator? = null,
+    ): PokerGame = PokerGame(
+        BettingStructure.potLimit(
+            smallBlind,
+            bigBlind,
+            ante = ante,
+            minDenomination = minDenomination,
+        ),
+        variantStrategy = OmahaStrategy(false, ShowdownOpsImpl()),
+        rakeCalculator = rakeCalculator,
+    )
+
+    fun potLimitHiLo(
+        smallBlind: ChipAmount,
+        bigBlind: ChipAmount,
+        ante: ChipAmount = 0.0,
+        minDenomination: ChipAmount = 1.0,
+        rakeCalculator: RakeCalculator? = null,
+    ): PokerGame = PokerGame(
+        BettingStructure.potLimit(
+            smallBlind,
+            bigBlind,
+            ante = ante,
+            minDenomination = minDenomination,
+        ),
+        variantStrategy = OmahaStrategy(true, ShowdownOpsImpl()),
+        rakeCalculator = rakeCalculator,
+    )
+}

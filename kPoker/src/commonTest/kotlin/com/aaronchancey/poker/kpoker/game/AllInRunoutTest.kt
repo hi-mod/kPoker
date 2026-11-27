@@ -8,7 +8,7 @@ import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGame
+import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,12 +26,12 @@ import kotlin.test.fail
  */
 class AllInRunoutTest {
 
-    private fun createGame(vararg stacks: Double): TexasHoldemGame {
+    private fun createGame(vararg stacks: Double): PokerGame {
         val table = stacks.foldIndexed(Table.create("t", "Test", stacks.size)) { index, table, chips ->
             val seat = index + 1
             table.sitPlayer(seat, PlayerState(Player("p$seat", "P$seat"), chips = chips))
         }
-        return TexasHoldemGame.noLimit(smallBlind = 1.0, bigBlind = 2.0).apply {
+        return TexasHoldemGames.noLimit(smallBlind = 1.0, bigBlind = 2.0).apply {
             initialize(table)
             startHand()
             assertEquals(2, currentState.dealerSeatNumber, "First hand must put the dealer on seat 2")
