@@ -1,5 +1,6 @@
 package com.aaronchancey.poker.kpoker.player
 
+import com.aaronchancey.poker.kpoker.betting.CHIP_EPSILON
 import com.aaronchancey.poker.kpoker.core.Card
 import com.aaronchancey.poker.kpoker.core.DealtCard
 import kotlinx.serialization.Serializable
@@ -39,6 +40,11 @@ enum class ShowdownStatus {
     MUCKED,
 }
 
+/**
+ * The state of one seated player in the current hand.
+ *
+ * The class is immutable. Each change returns a new copy, for example [commitChips] or [markActed].
+ */
 @Serializable
 data class PlayerState(
     val player: Player,
@@ -63,7 +69,7 @@ data class PlayerState(
     fun withChips(amount: ChipAmount) = copy(chips = amount)
     fun withStatus(newStatus: PlayerStatus) = copy(status = newStatus)
     fun withBet(amount: ChipAmount) = copy(currentBet = amount, totalBetThisRound = totalBetThisRound + amount)
-    fun withHoleCards(cards: List<com.aaronchancey.poker.kpoker.core.Card>) = copy(holeCards = cards)
+    fun withHoleCards(cards: List<Card>) = copy(holeCards = cards)
 
     /**
      * Sets the dealt cards with visibility information.
@@ -73,6 +79,23 @@ data class PlayerState(
         dealtCards = dealt,
         holeCards = dealt.mapNotNull { it.card },
     )
+
+    /**
+     * Moves [amount] from the stack into the current bet and marks the player as acted.
+     *
+     * If the stack becomes empty, the status changes to [PlayerStatus.ALL_IN].
+     * Use this function for each voluntary action that puts chips in the pot.
+     */
+    fun commitChips(amount: ChipAmount): PlayerState {
+        val newChips = chips - amount
+        return copy(
+            chips = newChips,
+            currentBet = currentBet + amount,
+            totalBetThisRound = totalBetThisRound + amount,
+            status = if (newChips < CHIP_EPSILON) PlayerStatus.ALL_IN else status,
+            hasActed = true,
+        )
+    }
 
     fun clearBet() = copy(currentBet = 0.0)
     fun markActed() = copy(hasActed = true)

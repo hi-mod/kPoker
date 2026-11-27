@@ -22,6 +22,17 @@ import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 import com.aaronchancey.poker.kpoker.player.Table
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
 
+/**
+ * Runs the hands of poker at one table.
+ *
+ * The game keeps an immutable [GameState]. Each action makes a new state and sends [GameEvent] values to the listeners.
+ * Subclasses supply the variant rules through [variantStrategy] and can override the steps of a hand, for example [postAntes].
+ *
+ * @param bettingStructure the blinds, the ante, and the type of betting limit.
+ * @param variantStrategy the rules of the variant, for example Texas Hold'em or Omaha.
+ * @param cardDealer the source of the cards for each hand.
+ * @param rakeCalculator the rake rule. If this value is `null`, the game takes no rake.
+ */
 open class PokerGame(
     protected val bettingStructure: BettingStructure,
     protected val variantStrategy: VariantStrategy,
@@ -222,6 +233,11 @@ open class PokerGame(
         return seats[nextIndex]
     }
 
+    /**
+     * Moves the dealer button clockwise to the next seat that has chips.
+     *
+     * The function also updates [PlayerState.isDealer] for each seated player. Only the new dealer has the value `true`.
+     */
     protected open fun advanceDealer() {
         val eligibleSeats = getSortedEligibleSeatNumbers()
         val newDealerSeat = getSeatAtOffset(state.dealerSeatNumber, 1, eligibleSeats)
@@ -230,9 +246,9 @@ open class PokerGame(
 
         // Update player states
         var table = state.table
-        for (seat in state.table.seats) {
-            if (seat.playerState != null) {
-                table = table.updateSeat(seat.number) { s ->
+        for ((number, playerState) in state.table.seats) {
+            if (playerState != null) {
+                table = table.updateSeat(number) { s ->
                     s.updatePlayerState { ps ->
                         ps.copy(isDealer = s.number == newDealerSeat)
                     }
@@ -242,6 +258,14 @@ open class PokerGame(
         state = state.withTable(table)
     }
 
+    /**
+     * Takes the ante from each player who has chips and adds the total to the pot as dead money.
+     *
+     * The ante does not count as a bet in the current round.
+     * If a stack is smaller than the ante, the player pays the full stack and becomes [PlayerStatus.ALL_IN].
+     * The function sends one [GameEvent.BlindPosted] event with [BlindType.ANTE] for each payment.
+     * If the ante is zero, the function does nothing.
+     */
     protected open fun postAntes() {
         val anteAmount = bettingStructure.ante
         if (anteAmount <= 0) return
@@ -252,8 +276,8 @@ open class PokerGame(
         var totalAntes = 0.0
         val eligiblePlayerIds = mutableSetOf<PlayerId>()
 
-        for (seat in eligibleSeats) {
-            val playerState = seat.playerState ?: continue
+        for ((number, playerState) in eligibleSeats) {
+            if (playerState == null) continue
             val actualAnte = minOf(anteAmount, playerState.chips)
             if (actualAnte <= 0) continue
 
@@ -261,7 +285,7 @@ open class PokerGame(
             val newStatus = if (newChips == 0.0) PlayerStatus.ALL_IN else playerState.status
 
             state = state.withTable(
-                state.table.updateSeat(seat.number) { s ->
+                state.table.updateSeat(number) { s ->
                     s.updatePlayerState { ps ->
                         ps.copy(
                             chips = newChips,
@@ -344,6 +368,20 @@ open class PokerGame(
         setNextActor()
     }
 
+    /**
+     * Selects the next player who must act, or ends the betting round.
+     *
+     * The search goes clockwise from the seat after the current actor. The function selects the first
+     * [PlayerStatus.ACTIVE] player who has not acted. At the start of a round, there is no current actor.
+     * Then the search starts after the big blind before the flop, and after the dealer on later streets.
+     *
+     * The function calls [endBettingRound] in these conditions:
+     * - One player or no player is left in the hand.
+     * - No active player must act.
+     * - Only one active player is left, and that player has no bet to call. All other players in the hand are all-in.
+     *
+     * If there is no betting round, the function does nothing.
+     */
     protected fun setNextActor() {
         val playersInHandCount = state.table.getPlayersInHand().size
         if (playersInHandCount <= 1) {
@@ -351,38 +389,33 @@ open class PokerGame(
             return
         }
 
-        val playersInHand = state.table.occupiedSeats
-            .filter { it.playerState?.status == PlayerStatus.ACTIVE }
-            .map { it.number }
-            .sorted()
+        val round = state.bettingRound ?: return
 
-        if (playersInHand.isEmpty()) {
-            state = state.withCurrentActor(null)
-            return
-        }
+        val occupied = state.table.occupiedSeats
 
+        // Players who can still make a decision. ALL_IN and FOLDED players never act.
+        val activeSeats = occupied
+            .mapNotNull { seat -> seat.playerState?.takeIf { it.isActive }?.let { seat.number to it } }
+            .sortedBy { (number, _) -> number }
+
+        // The search starts after this seat. At the start of a round there is no actor yet.
         val currentSeat = state.currentActorSeatNumber ?: if (state.phase == GamePhase.PRE_FLOP) {
-            state.table.occupiedSeats.find { it.playerState?.isBigBlind == true }?.number ?: state.dealerSeatNumber
+            occupied.find { it.playerState?.isBigBlind == true }?.number ?: state.dealerSeatNumber
         } else {
             state.dealerSeatNumber
         }
-        val currentIndex = playersInHand.indexOf(currentSeat)
 
-        // Find next player who hasn't acted or needs to respond to a raise
-        for (i in 1..playersInHand.size) {
-            val nextIndex = (currentIndex + i) % playersInHand.size
-            val nextSeat = playersInHand[nextIndex]
-            val playerState = state.table.getSeat(nextSeat)?.playerState
+        // Wrap clockwise from the seat after currentSeat.
+        val waiting = activeSeats.filter { (_, ps) -> ps.canAct }
+        val (nextSeat, nextState) = waiting.firstOrNull { (number, _) -> number > currentSeat }
+            ?: waiting.firstOrNull()
+            ?: return endBettingRound()
 
-            if (playerState != null && playerState.status == PlayerStatus.ACTIVE && !playerState.hasActed) {
-                state = state.withCurrentActor(nextSeat)
-                emit(GameEvent.TurnChanged(playerState.player.id))
-                return
-            }
-        }
+        // A lone active player with no bet to call has no opponent and no decision.
+        if (activeSeats.size == 1 && nextState.currentBet >= round.currentBet) return endBettingRound()
 
-        // All players have acted, end betting round
-        endBettingRound()
+        state = state.withCurrentActor(nextSeat)
+        emit(GameEvent.TurnChanged(nextState.player.id))
     }
 
     /**
@@ -420,6 +453,17 @@ open class PokerGame(
         return state
     }
 
+    /**
+     * Applies a validated [action] by [playerState] and returns the new [GameState].
+     *
+     * The function changes the chips and the status of the player, and the current bet of the round.
+     * It does not select the next player. The caller must call [setNextActor].
+     *
+     * A bet, a raise, or an all-in that is more than the current bet makes the other active players act again.
+     * A short all-in does not lower the minimum raise.
+     *
+     * @throws IllegalStateException if [action] is a showdown action. Use [processShowdownAction] for these actions.
+     */
     protected fun applyAction(action: Action, playerState: PlayerState): GameState {
         var table = state.table
         var round = state.bettingRound!!
@@ -436,25 +480,11 @@ open class PokerGame(
             }
 
             is Action.Call -> {
-                table = table.updatePlayerState(action.playerId) {
-                    it.copy(
-                        chips = it.chips - action.amount,
-                        currentBet = it.currentBet + action.amount,
-                        totalBetThisRound = it.totalBetThisRound + action.amount,
-                        hasActed = true,
-                    )
-                }
+                table = table.updatePlayerState(action.playerId) { it.commitChips(action.amount) }
             }
 
             is Action.Bet -> {
-                table = table.updatePlayerState(action.playerId) {
-                    it.copy(
-                        chips = it.chips - action.amount,
-                        currentBet = action.amount,
-                        totalBetThisRound = it.totalBetThisRound + action.amount,
-                        hasActed = true,
-                    )
-                }
+                table = table.updatePlayerState(action.playerId) { it.commitChips(action.amount) }
                 round = round.copy(
                     currentBet = action.amount,
                     lastRaiseAmount = action.amount,
@@ -466,16 +496,8 @@ open class PokerGame(
             }
 
             is Action.Raise -> {
-                table = table.updatePlayerState(action.playerId) {
-                    // Calculate full amount: call + raise
-                    val amountToAdd = action.totalBet - it.currentBet
-                    it.copy(
-                        chips = it.chips - amountToAdd,
-                        currentBet = action.totalBet,
-                        totalBetThisRound = it.totalBetThisRound + amountToAdd,
-                        hasActed = true,
-                    )
-                }
+                // The raise puts in the call plus the raise: the difference to the new total.
+                table = table.updatePlayerState(action.playerId) { it.commitChips(action.totalBet - it.currentBet) }
                 val raiseAmount = action.totalBet - round.currentBet
                 round = round.copy(
                     currentBet = action.totalBet,
@@ -498,9 +520,12 @@ open class PokerGame(
                 }
                 val newBet = playerState.currentBet + action.amount
                 if (newBet > round.currentBet) {
+                    val raiseAmount = newBet - round.currentBet
                     round = round.copy(
                         currentBet = newBet,
-                        lastRaiseAmount = newBet - round.currentBet,
+                        // A short all-in does not lower the minimum raise.
+                        minimumRaise = maxOf(raiseAmount, round.minimumRaise),
+                        lastRaiseAmount = raiseAmount,
                         lastAggressorId = action.playerId,
                     )
                     table = resetOtherPlayersActed(table, action.playerId)
@@ -521,13 +546,20 @@ open class PokerGame(
         return state.withTable(table).withBettingRound(newRound).withLastAction(action)
     }
 
+    /**
+     * Clears [PlayerState.hasActed] for each [PlayerStatus.ACTIVE] player except [exceptPlayerId].
+     *
+     * Call this function after a bet or a raise. The other active players must then act again.
+     *
+     * @return a changed copy of [table].
+     */
     protected fun resetOtherPlayersActed(table: Table, exceptPlayerId: PlayerId): Table {
         var result = table
-        for (seat in table.occupiedSeats) {
-            if (seat.playerState?.player?.id != exceptPlayerId &&
-                seat.playerState?.status == PlayerStatus.ACTIVE
+        for ((number, playerState) in table.occupiedSeats) {
+            if (playerState?.player?.id != exceptPlayerId &&
+                playerState?.status == PlayerStatus.ACTIVE
             ) {
-                result = result.updateSeat(seat.number) { s ->
+                result = result.updateSeat(number) { s ->
                     s.updatePlayerState { it.copy(hasActed = false) }
                 }
             }
@@ -849,9 +881,9 @@ open class PokerGame(
 
         // Award pots to winners
         var table = state.table
-        for (winner in winners) {
-            table = table.updatePlayerState(winner.playerId) {
-                it.withChips(it.chips + winner.amount)
+        for ((playerId, amount) in winners) {
+            table = table.updatePlayerState(playerId) {
+                it.withChips(it.chips + amount)
             }
         }
 
