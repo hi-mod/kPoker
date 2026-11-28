@@ -4,11 +4,12 @@ import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.betting.ActionType
 import com.aaronchancey.poker.kpoker.betting.BettingManager
 import com.aaronchancey.poker.kpoker.betting.BettingStructure
+import com.aaronchancey.poker.kpoker.betting.LimitType
+import com.aaronchancey.poker.kpoker.game.PokerGame.Companion.gameFor
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,7 +32,13 @@ class AllInRunoutTest {
             val seat = index + 1
             table.sitPlayer(seat, PlayerState(Player("p$seat", "P$seat"), chips = chips))
         }
-        return TexasHoldemGames.noLimit(smallBlind = 1.0, bigBlind = 2.0).apply {
+        return gameFor(
+            variant = GameVariant.TEXAS_HOLDEM,
+            limitType = LimitType.NO_LIMIT,
+            smallBlind = 1.0,
+            bigBlind = 2.0,
+            minDenomination = 1.0,
+        ).apply {
             initialize(table)
             startHand()
             assertEquals(2, currentState.dealerSeatNumber, "First hand must put the dealer on seat 2")

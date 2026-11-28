@@ -1,21 +1,26 @@
 package com.aaronchancey.poker.room
 
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.events.GameEvent
+import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.persistence.PersistenceManager
 import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
-import com.aaronchancey.poker.shared.model.GameVariant
 import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.close
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -43,10 +48,15 @@ class RoomManager(
                 try {
                     managementMutex.withLock {
                         GameVariant.entries.forEach { variant ->
-                            manageVariantCapacity(variant)
+                            RoomPolicy.allowedLimits(variant).forEach { limitType ->
+                                manageVariantCapacity(variant, limitType)
+                            }
                         }
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) {
+                        ensureActive()
+                    }
                     println("Error in room monitor: ${e.message}")
                     e.printStackTrace()
                 }
@@ -55,15 +65,15 @@ class RoomManager(
         }
     }
 
-    private fun manageVariantCapacity(variant: GameVariant) {
-        val variantRooms = rooms.values.filter { it.variant == variant }
+    private fun manageVariantCapacity(variant: GameVariant, limitType: LimitType) {
+        val variantRooms = rooms.values.filter { it.config.variant == variant && it.config.limitType == limitType }
 
         // 1. Ensure Capacity: If no rooms or all are full, create one
         // We consider a room "full" if it has reached maxPlayers.
         // We want at least one room where a player can sit.
-        val availableRooms = variantRooms.filter { it.getRoomInfo().playerCount < it.maxPlayers }
+        val availableRooms = variantRooms.filter { it.getRoomInfo().playerCount < it.config.maxPlayers }
         if (availableRooms.isEmpty()) {
-            createAutoRoom(variant)
+            createAutoRoom(variant, limitType)
         }
 
         // 2. Garbage Collection: If > 1 empty room, remove extras
@@ -73,25 +83,26 @@ class RoomManager(
             // Keep the one created most recently (or just arbitrary), remove others.
             // rooms is a map, order isn't guaranteed, but we can just drop(1).
             // Let's sort by roomId to be deterministic
-            val roomsToRemove = emptyRooms.sortedBy { it.roomId }.drop(1)
+            val roomsToRemove = emptyRooms.sortedBy { it.config.roomId }.drop(1)
             roomsToRemove.forEach { room ->
-                println("Garbage collecting empty room: ${room.roomName} (${room.roomId})")
-                removeRoom(room.roomId)
+                println("Garbage collecting empty room: ${room.config.roomName} (${room.config.roomId})")
+                removeRoom(room.config.roomId)
             }
         }
     }
 
-    private fun createAutoRoom(variant: GameVariant) {
-        val uuid = UUID.randomUUID().toString()
+    private fun createAutoRoom(variant: GameVariant, limitType: LimitType) {
+        val uuid = Uuid.random().toString()
         val shortId = uuid.take(8)
         val roomId = "${variant.name.lowercase().replace("_", "-")}-$shortId"
-        val roomName = "${variant.displayName} $shortId"
+        val roomName = "${variant.gameMetaData.name} $shortId"
 
         println("Auto-creating room: $roomName")
         createRoom(
             roomId = roomId,
             roomName = roomName,
             variant = variant,
+            limitType = limitType,
             // Use defaults for blinds/buyins defined in createRoom
         )
     }
@@ -99,7 +110,7 @@ class RoomManager(
     private fun configureRoom(room: ServerRoom) {
         room.addGameEventListener { event ->
             if (event !is GameEvent.ChatMessage) {
-                saveRoom(room.roomId)
+                saveRoom(room.config.roomId)
             }
         }
     }
@@ -118,6 +129,7 @@ class RoomManager(
             variant = data.variant,
             connectionManager = connectionManager,
             initialGameState = data.gameState,
+            limitType = data.limitType,
         )
         configureRoom(room)
         return room
@@ -144,10 +156,13 @@ class RoomManager(
                 try {
                     checkFiles()
                 } catch (e: Exception) {
+                    if (e is CancellationException) {
+                        ensureActive()
+                    }
                     println("Error in file watcher: ${e.message}")
                     e.printStackTrace()
                 }
-                delay(5000) // Check every 5 seconds
+                delay(5000.milliseconds) // Check every 5 seconds
             }
         }
     }
@@ -190,6 +205,7 @@ class RoomManager(
                     try {
                         it.session.close(CloseReason(CloseReason.Codes.GOING_AWAY, "Room deleted"))
                     } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
                         // Ignore
                     }
                 }
@@ -210,6 +226,7 @@ class RoomManager(
                 try {
                     it.session.close(CloseReason(CloseReason.Codes.SERVICE_RESTART, "Room reloaded"))
                 } catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
                     // Ignore
                 }
             }
@@ -221,7 +238,7 @@ class RoomManager(
 
     fun saveAllRooms() {
         rooms.values.forEach { room ->
-            saveRoom(room.roomId)
+            saveRoom(room.config.roomId)
         }
     }
 
@@ -245,8 +262,13 @@ class RoomManager(
         minBuyIn: ChipAmount = 40.0,
         maxBuyIn: ChipAmount = 200.0,
         minDenomination: ChipAmount = 1.0,
-        variant: GameVariant = GameVariant.TEXAS_HOLDEM_NL,
+        variant: GameVariant = GameVariant.TEXAS_HOLDEM,
+        limitType: LimitType = LimitType.FIXED_LIMIT,
     ): ServerRoom {
+        require(RoomPolicy.isAllowed(variant, limitType)) {
+            "${variant.gameMetaData.name} is not offered as $limitType."
+        }
+
         val room = ServerRoom(
             roomId = roomId,
             roomName = roomName,
@@ -257,6 +279,7 @@ class RoomManager(
             minBuyIn = minBuyIn,
             maxBuyIn = maxBuyIn,
             variant = variant,
+            limitType = limitType,
             connectionManager = connectionManager,
         )
         configureRoom(room)

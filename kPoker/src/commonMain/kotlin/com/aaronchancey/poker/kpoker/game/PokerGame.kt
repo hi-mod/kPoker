@@ -6,13 +6,16 @@ import com.aaronchancey.poker.kpoker.betting.BettingManager
 import com.aaronchancey.poker.kpoker.betting.BettingRound
 import com.aaronchancey.poker.kpoker.betting.BettingRoundType
 import com.aaronchancey.poker.kpoker.betting.BettingStructure
+import com.aaronchancey.poker.kpoker.betting.BettingStructure.Companion.bettingStructureFor
 import com.aaronchancey.poker.kpoker.betting.BlindType
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.betting.ShowdownActionType
 import com.aaronchancey.poker.kpoker.betting.ShowdownRequest
 import com.aaronchancey.poker.kpoker.core.Deck
 import com.aaronchancey.poker.kpoker.dealing.CardDealer
 import com.aaronchancey.poker.kpoker.dealing.StandardDealer
 import com.aaronchancey.poker.kpoker.events.GameEvent
+import com.aaronchancey.poker.kpoker.game.GameVariant.Companion.strategyFor
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.PlayerId
 import com.aaronchancey.poker.kpoker.player.PlayerState
@@ -268,7 +271,7 @@ class PokerGame(
      */
     private fun postAntes() {
         val anteAmount = bettingStructure.ante
-        if (anteAmount <= 0) return
+        if (anteAmount == null || anteAmount <= 0) return
 
         val eligibleSeats = state.table.seatsWithChips
         if (eligibleSeats.isEmpty()) return
@@ -979,6 +982,44 @@ class PokerGame(
     }
 
     companion object {
+        /**
+         * Builds a [PokerGame] from two independent axes: the [GameVariant]
+         * sets the rules and the [LimitType] sets the betting structure. Any
+         * variant pairs with any limit.
+         *
+         * @param variant The poker variant.
+         * @param limitType The betting limit.
+         * @param smallBlind The small blind amount.
+         * @param bigBlind The big blind amount.
+         * @param minDenomination The smallest chip amount.
+         * @param ante The ante amount, or `null` for no ante.
+         * @param rakeCalculator The rake calculator, or `null` for no rake.
+         * @param maxRaises The maximum number of raises in a round, or `null`
+         *   for unlimited.
+         * @return A game that runs the variant under the chosen betting limit.
+         */
+        fun gameFor(
+            variant: GameVariant,
+            limitType: LimitType,
+            smallBlind: ChipAmount,
+            bigBlind: ChipAmount,
+            minDenomination: ChipAmount,
+            ante: ChipAmount? = null,
+            rakeCalculator: RakeCalculator? = null,
+            maxRaises: Int? = null,
+        ) = PokerGame(
+            bettingStructure = bettingStructureFor(
+                limitType = limitType,
+                smallBlind = smallBlind,
+                bigBlind = bigBlind,
+                ante = ante,
+                minDenomination = minDenomination,
+                maxRaises = maxRaises,
+            ),
+            variantStrategy = strategyFor(variant),
+            rakeCalculator = rakeCalculator,
+        )
+
         /** Phases where rake should not be calculated (pre-flop = no-flop-no-drop). */
         private val NON_RAKED_PHASES = setOf(
             GamePhase.PRE_FLOP,

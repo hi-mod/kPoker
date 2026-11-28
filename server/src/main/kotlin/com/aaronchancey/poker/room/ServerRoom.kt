@@ -2,11 +2,14 @@ package com.aaronchancey.poker.room
 
 import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.betting.ActionRequest
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.betting.ShowdownRequest
 import com.aaronchancey.poker.kpoker.events.GameEvent
 import com.aaronchancey.poker.kpoker.game.GamePhase
 import com.aaronchancey.poker.kpoker.game.GameState
+import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.game.PokerGame
+import com.aaronchancey.poker.kpoker.game.PokerGame.Companion.gameFor
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerId
@@ -15,14 +18,11 @@ import com.aaronchancey.poker.kpoker.player.Seat
 import com.aaronchancey.poker.kpoker.player.Table
 import com.aaronchancey.poker.kpoker.rake.PercentageRakeCalculator
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
-import com.aaronchancey.poker.kpoker.variants.OmahaGames
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import com.aaronchancey.poker.kpoker.visibility.StandardVisibility
 import com.aaronchancey.poker.kpoker.visibility.VisibilityService
 import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.shared.message.ServerMessage
-import com.aaronchancey.poker.shared.model.GameVariant
 import com.aaronchancey.poker.ws.ConnectionManager
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -48,17 +48,6 @@ class ServerRoom(
     private val visibilityService: VisibilityService = StandardVisibility(),
     initialGameState: GameState? = null,
 ) {
-    // Convenience accessors for backwards compatibility
-    val roomId: String get() = config.roomId
-    val roomName: String get() = config.roomName
-    val maxPlayers: Int get() = config.maxPlayers
-    val smallBlind: ChipAmount get() = config.smallBlind
-    val bigBlind: ChipAmount get() = config.bigBlind
-    val minBuyIn: ChipAmount get() = config.minBuyIn
-    val maxBuyIn: ChipAmount get() = config.maxBuyIn
-    val minDenomination: ChipAmount get() = config.minDenomination
-    val variant: GameVariant get() = config.variant
-
     private val mutex = Mutex()
     private val scope = CoroutineScope(Dispatchers.Default)
     private val spectators = mutableMapOf<PlayerId, RoomParticipant.Spectator>()
@@ -96,7 +85,8 @@ class ServerRoom(
         ante: ChipAmount = 1.0,
         minBuyIn: ChipAmount = 40.0,
         maxBuyIn: ChipAmount = 200.0,
-        variant: GameVariant = GameVariant.TEXAS_HOLDEM_NL,
+        variant: GameVariant,
+        limitType: LimitType,
         connectionManager: ConnectionManager,
         initialGameState: GameState? = null,
     ) : this(
@@ -111,6 +101,7 @@ class ServerRoom(
             maxBuyIn = maxBuyIn,
             minDenomination = minDenomination,
             variant = variant,
+            limitType = limitType,
         ),
         connectionManager = connectionManager,
         initialGameState = initialGameState,
@@ -122,39 +113,21 @@ class ServerRoom(
         null
     }
 
-    private fun createGame(): PokerGame {
-        val rake = createRakeCalculator()
-        return when (config.variant) {
-            GameVariant.OMAHA_PL -> OmahaGames.potLimit(
-                smallBlind = smallBlind,
-                bigBlind = bigBlind,
-                ante = config.ante,
-                minDenomination = minDenomination,
-                rakeCalculator = rake,
-            )
-
-            GameVariant.OMAHA_HILO_PL -> OmahaGames.potLimitHiLo(
-                smallBlind = smallBlind,
-                bigBlind = bigBlind,
-                ante = config.ante,
-                minDenomination = minDenomination,
-                rakeCalculator = rake,
-            )
-
-            GameVariant.TEXAS_HOLDEM_NL -> TexasHoldemGames.noLimit(
-                smallBlind = smallBlind,
-                bigBlind = bigBlind,
-                ante = config.ante,
-                minDenomination = minDenomination,
-                rakeCalculator = rake,
-            )
-        }
-    }
+    private fun createGame() = gameFor(
+        variant = config.variant,
+        limitType = config.limitType,
+        smallBlind = config.smallBlind,
+        bigBlind = config.bigBlind,
+        ante = config.ante,
+        minDenomination = config.minDenomination,
+        rakeCalculator = createRakeCalculator(),
+        maxRaises = config.maxRaises,
+    )
 
     private fun setupEventListeners() {
         game.addEventListener { event ->
             scope.launch {
-                connectionManager.broadcast(roomId, ServerMessage.GameEventOccurred(event))
+                connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(event))
                 broadcastVisibleGameState()
 
                 when (event) {
@@ -162,11 +135,11 @@ class ServerRoom(
                         // Check if we're in showdown phase - send ShowdownRequired instead of ActionRequired
                         if (game.currentState.phase == GamePhase.SHOWDOWN) {
                             game.getShowdownRequest()?.let { showdownRequest ->
-                                connectionManager.sendTo(roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
+                                connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
                             }
                         } else {
                             game.getActionRequest()?.let { actionRequest ->
-                                connectionManager.sendTo(roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
+                                connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
                             }
                         }
                     }
@@ -340,13 +313,13 @@ class ServerRoom(
 
     suspend fun broadcastVisibleGameState() {
         val fullState = game.currentState
-        connectionManager.getConnections(roomId).forEach { connection ->
+        connectionManager.getConnections(config.roomId).forEach { connection ->
             val visibleState = if (isPlayerSeated(connection.playerId)) {
                 visibilityService.getVisibleState(fullState, connection.playerId)
             } else {
                 visibilityService.getSpectatorView(fullState)
             }
-            connectionManager.sendTo(roomId, connection.playerId, ServerMessage.GameStateUpdate(visibleState))
+            connectionManager.sendTo(config.roomId, connection.playerId, ServerMessage.GameStateUpdate(visibleState))
         }
     }
 
@@ -371,6 +344,7 @@ class ServerRoom(
         maxBuyIn = config.maxBuyIn,
         playerCount = playerCount,
         variant = config.variant,
+        limitType = config.limitType,
     )
 
     fun getRoomStateData(): RoomStateData = RoomStateData(
@@ -385,5 +359,6 @@ class ServerRoom(
         variant = config.variant,
         gameState = game.currentState,
         minDenomination = config.minDenomination,
+        limitType = config.limitType,
     )
 }

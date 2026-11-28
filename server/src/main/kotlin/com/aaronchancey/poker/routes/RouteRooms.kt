@@ -1,9 +1,11 @@
 package com.aaronchancey.poker.routes
 
+import com.aaronchancey.poker.kpoker.betting.LimitType
+import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.persistence.FilePersistenceManager
 import com.aaronchancey.poker.room.RoomManager
-import com.aaronchancey.poker.shared.model.GameVariant
+import com.aaronchancey.poker.room.RoomPolicy
 import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopping
@@ -14,6 +16,7 @@ import io.ktor.server.routing.application
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -24,7 +27,8 @@ data class CreateRoomRequest(
     val bigBlind: ChipAmount = 2.0,
     val minBuyIn: ChipAmount = 40.0,
     val maxBuyIn: ChipAmount = 200.0,
-    val variant: GameVariant = GameVariant.TEXAS_HOLDEM_NL,
+    val variant: GameVariant = GameVariant.TEXAS_HOLDEM,
+    val limitType: LimitType = LimitType.FIXED_LIMIT,
 )
 
 fun Route.routeRooms() {
@@ -51,7 +55,13 @@ fun Route.routeRooms() {
 
         post {
             val request = call.receive<CreateRoomRequest>()
-            val roomId = java.util.UUID.randomUUID().toString().take(8)
+
+            if (RoomPolicy.isAllowed(request.variant, request.limitType).not()) {
+                call.respond(HttpStatusCode.BadRequest)
+                return@post
+            }
+
+            val roomId = Uuid.random().toString().take(8)
 
             val room = roomManager.createRoom(
                 roomId = roomId,
@@ -62,6 +72,7 @@ fun Route.routeRooms() {
                 minBuyIn = request.minBuyIn,
                 maxBuyIn = request.maxBuyIn,
                 variant = request.variant,
+                limitType = request.limitType,
             )
 
             call.respond(HttpStatusCode.Created, room.getRoomInfo())

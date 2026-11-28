@@ -1,26 +1,34 @@
 package com.aaronchancey.poker.kpoker.evaluation
 
 import com.aaronchancey.poker.kpoker.core.Card
-import com.aaronchancey.poker.kpoker.core.Collections.combinations
 import com.aaronchancey.poker.kpoker.core.EvaluatedHand
 import com.aaronchancey.poker.kpoker.core.HandRank
 import com.aaronchancey.poker.kpoker.core.Rank
 
-class StandardHandEvaluator : HandEvaluator() {
+/**
+ * Scores standard high hands. It detects straights and flushes, then uses
+ * [RankGrouping] for pairs, trips, quads, and full houses.
+ *
+ * The [selection] rule decides which 5-card sets are legal. The default
+ * [CardSelection.AnyFive] fits Texas Hold'em and other games that use any five
+ * cards. A 2+3 game passes [CardSelection.TwoPlusThree].
+ *
+ * @param selection The rule for legal 5-card sets.
+ */
+class StandardHandEvaluator(
+    private val selection: CardSelection = CardSelection.AnyFive,
+) : HandEvaluator {
 
     override fun evaluate(cards: List<Card>): EvaluatedHand {
         require(cards.size == 5) { "Standard hand evaluation requires exactly 5 cards" }
         return evaluateFiveCardHand(cards)
     }
 
-    override fun findBestHand(cards: List<Card>, handSize: Int): List<EvaluatedHand> {
-        require(cards.size >= handSize) { "Need at least $handSize cards" }
-        val best = combinations(cards, handSize).maxOfOrNull { evaluateFiveCardHand(it) }
-            ?: throw IllegalStateException("No valid hand found")
-        return listOf(best)
+    override fun findBestHand(holeCards: List<Card>, communityCards: List<Card>): EvaluatedHand? {
+        val best = selection.candidates(holeCards, communityCards)
+            .maxOfOrNull { evaluateFiveCardHand(it) }
+        return best
     }
-
-    override fun findBestHand(holeCards: List<Card>, communityCards: List<Card>): List<EvaluatedHand> = findBestHand(holeCards + communityCards)
 
     private fun evaluateFiveCardHand(cards: List<Card>): EvaluatedHand {
         val sorted = cards.sortedByDescending { it.rank.value }
@@ -43,7 +51,7 @@ class StandardHandEvaluator : HandEvaluator() {
         if (isStraight) return EvaluatedHand(HandRank.STRAIGHT, sorted)
 
         // Delegate to shared rank-grouping logic for pairs/trips/quads/full house
-        return evaluateByRankGroups(cards)
+        return RankGrouping.evaluate(cards)
     }
 
     private fun isStraight(sorted: List<Card>): Boolean {

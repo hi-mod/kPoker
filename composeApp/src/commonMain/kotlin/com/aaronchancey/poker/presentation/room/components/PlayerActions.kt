@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.betting.ActionRequest
 import com.aaronchancey.poker.kpoker.betting.ActionType
-import com.aaronchancey.poker.kpoker.betting.BettingType
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.betting.ShowdownActionType
 import com.aaronchancey.poker.kpoker.betting.ShowdownRequest
 import com.aaronchancey.poker.kpoker.player.ChipAmount
@@ -154,7 +153,7 @@ private fun ActionButton(
         ActionType.BET -> Res.string.wagerActionBet
         ActionType.RAISE -> Res.string.wagerActionRaise
         ActionType.ALL_IN -> {
-            val isPotLimitCapped = availableActions.bettingType == BettingType.POT_LIMIT &&
+            val isPotLimitCapped = availableActions.bettingType == LimitType.POT_LIMIT &&
                 availableActions.maximumBet < playerChips
             if (isPotLimitCapped) Res.string.wagerActionPot else Res.string.wagerActionAllIn
         }
@@ -162,7 +161,6 @@ private fun ActionButton(
     Text(stringResource(stringRes))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BetAmountInput(
     minDenomination: ChipAmount,
@@ -230,30 +228,30 @@ internal fun Showdown(
 ) {
     val scale = LocalTableScale.current
     Row(
-    modifier = modifier,
-    horizontalArrangement = Arrangement.spacedBy(scale.buttonSpacing),
-) {
-    showdownRequest.validActions.forEach { actionType ->
-        Button(onClick = {
-            val action = when (actionType) {
-                ShowdownActionType.MUCK -> Action.Muck(playerId)
-                ShowdownActionType.SHOW -> Action.Show(playerId)
-                ShowdownActionType.COLLECT -> Action.Collect(playerId)
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(scale.buttonSpacing),
+    ) {
+        showdownRequest.validActions.forEach { actionType ->
+            Button(onClick = {
+                val action = when (actionType) {
+                    ShowdownActionType.MUCK -> Action.Muck(playerId)
+                    ShowdownActionType.SHOW -> Action.Show(playerId)
+                    ShowdownActionType.COLLECT -> Action.Collect(playerId)
+                }
+                onIntent(RoomIntent.PerformAction(action))
+            }) {
+                Text(
+                    stringResource(
+                        when (actionType) {
+                            ShowdownActionType.COLLECT -> Res.string.showdownActionCollect
+                            ShowdownActionType.MUCK -> Res.string.showdownActionMuck
+                            ShowdownActionType.SHOW -> Res.string.showdownActionShow
+                        },
+                    ),
+                )
             }
-            onIntent(RoomIntent.PerformAction(action))
-        }) {
-            Text(
-                stringResource(
-                    when (actionType) {
-                        ShowdownActionType.COLLECT -> Res.string.showdownActionCollect
-                        ShowdownActionType.MUCK -> Res.string.showdownActionMuck
-                        ShowdownActionType.SHOW -> Res.string.showdownActionShow
-                    },
-                ),
-            )
         }
     }
-}
 }
 
 private fun ActionType.isVariableAmount(): Boolean = this == ActionType.BET || this == ActionType.RAISE
@@ -281,7 +279,7 @@ private fun createAction(
     ActionType.BET -> Action.Bet(playerId, betAmount)
     ActionType.RAISE -> Action.Raise(playerId, betAmount - availableActions.amountToCall, betAmount)
     ActionType.ALL_IN -> {
-        val isPotBet = availableActions.bettingType == BettingType.POT_LIMIT &&
+        val isPotBet = availableActions.bettingType == LimitType.POT_LIMIT &&
             availableActions.maximumBet < playerChips
         if (isPotBet) {
             // Betting the pot, not actually going all-in

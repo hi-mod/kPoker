@@ -1,11 +1,8 @@
 package com.aaronchancey.poker.kpoker.variants
 
-import com.aaronchancey.poker.kpoker.core.Card
-import com.aaronchancey.poker.kpoker.core.Collections.combinations
 import com.aaronchancey.poker.kpoker.core.EvaluatedHand
 import com.aaronchancey.poker.kpoker.evaluation.LoHandEvaluator
-import com.aaronchancey.poker.kpoker.evaluation.OmahaHandEvaluator
-import com.aaronchancey.poker.kpoker.evaluation.StandardHandEvaluator
+import com.aaronchancey.poker.kpoker.evaluation.bestHands
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.game.ShowdownOps
@@ -14,6 +11,10 @@ import com.aaronchancey.poker.kpoker.game.Winner
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 
+/**
+ * The shared showdown steps. Each [VariantStrategy] delegates to one instance.
+ * The class holds no state of its own.
+ */
 class ShowdownOpsImpl : ShowdownOps {
     override fun checkCommonWinners(state: GameState): List<Winner>? {
         val playersInHand = state.table.getPlayersInHand()
@@ -40,7 +41,6 @@ class ShowdownOpsImpl : ShowdownOps {
                 ),
             )
         }
-
         return null
     }
 
@@ -72,12 +72,16 @@ class ShowdownOpsImpl : ShowdownOps {
     }
 }
 
+/**
+ * The Texas Hold'em showdown rules. The best 5-card high hand wins the pot.
+ *
+ * @param showdownOps The shared showdown steps, held by delegation.
+ */
 class TexasHoldemStrategy(private val showdownOps: ShowdownOps) :
     VariantStrategy,
     ShowdownOps by showdownOps {
-    private val handEvaluator = StandardHandEvaluator()
 
-    override val metadata = TexasHoldemVariant
+    override val metadata = TexasHoldemMetaData
     override val gameVariant = GameVariant.TEXAS_HOLDEM
 
     override fun evaluateHands(state: GameState): List<Winner> {
@@ -86,9 +90,8 @@ class TexasHoldemStrategy(private val showdownOps: ShowdownOps) :
         val showingPlayers = state.table.getPlayersInHand().filter { it.showdownStatus == ShowdownStatus.SHOWN }
 
         val playerHands = showingPlayers.map { player ->
-            val allCards = player.holeCards + state.communityCards
-            val bestHand = handEvaluator.findBestHand(allCards, 5).first()
-            player to bestHand
+            val bestHand = metadata.handEvaluationRule.highEvaluator.findBestHand(player.holeCards, state.communityCards)
+            player to (bestHand ?: error("showing player ${player.player.id}"))
         }
 
         val sortedHands = playerHands.sortedByDescending { it.second }
@@ -99,43 +102,64 @@ class TexasHoldemStrategy(private val showdownOps: ShowdownOps) :
     }
 }
 
+/**
+ * The Omaha showdown rules, for both the high-only and the Hi-Lo variants.
+ *
+ * The variant decides whether the pot splits. The strategy reads this from
+ * [metadata], so it needs no separate flag. See [HandEvaluationRule.hasLow].
+ *
+ * @param showdownOps The shared showdown steps, held by delegation.
+ * @param gameVariant The Omaha variant, [GameVariant.OMAHA] or
+ *   [GameVariant.OMAHA_HI_LO]. It supplies the metadata and the evaluators.
+ */
 class OmahaStrategy(
-    private val isHiLo: Boolean = false,
     private val showdownOps: ShowdownOps,
+    override val gameVariant: GameVariant,
 ) : VariantStrategy,
     ShowdownOps by showdownOps {
-    private val handEvaluator = OmahaHandEvaluator()
-    private val loEvaluator = LoHandEvaluator()
 
-    override val metadata = if (isHiLo) OmahaHiLoVariant else OmahaVariant
-    override val gameVariant = if (isHiLo) GameVariant.OMAHA_HI_LO else GameVariant.OMAHA
+    override val metadata = gameVariant.gameMetaData
 
+    /**
+     * Picks the high winners, and the low winners for a Hi-Lo game.
+     *
+     * The function reads each player's best hands once through
+     * [HandEvaluationRule.bestHands]. For a high-only variant it awards the
+     * whole pot to the high winners. For a Hi-Lo variant it splits each pot
+     * between the high winners and the qualifying low winners.
+     */
     override fun evaluateHands(state: GameState): List<Winner> {
         checkCommonWinners(state)?.let { return it }
 
         val showingPlayers = state.table.getPlayersInHand().filter { it.showdownStatus == ShowdownStatus.SHOWN }
 
-        val playerHiHands = showingPlayers.map { player ->
-            val bestHand = findBestOmahaHand(player.holeCards, state.communityCards)
-            player to bestHand
+        val playerBestHands = showingPlayers.map { player ->
+            player to metadata.handEvaluationRule.bestHands(player.holeCards, state.communityCards)
         }
 
-        val hiWinners = findBestHands(playerHiHands)
+        val hiWinners = findBestHands(playerBestHands.map { it.first to it.second.hi })
 
-        if (!isHiLo) {
-            return awardPot(state, hiWinners)
-        }
+        if (metadata.handEvaluationRule.hasLow.not()) return awardPot(state, hiWinners)
 
-        // Hi-Lo: Find qualifying low hands and use manual pot splitting
-        val playerLoHands = showingPlayers.mapNotNull { player ->
-            val loHand = findBestOmahaLoHand(player.holeCards, state.communityCards)
-            loHand?.let { player to it }
-        }
-        val loWinners = if (playerLoHands.isNotEmpty()) findBestLoHands(playerLoHands) else emptyList()
+        val loContenders = playerBestHands.mapNotNull { (player, sh) -> sh.lo?.let { player to it } }
+        val loWinners = if (loContenders.isEmpty()) emptyList() else findBestLoHands(loContenders)
 
         return awardPotHiLoManual(state, hiWinners, loWinners)
     }
 
+    /**
+     * Splits each pot between the high winners and the low winners.
+     *
+     * If there are low winners, the high side and the low side each take half
+     * of the pot. If there are no low winners, the high side takes the whole
+     * pot. If a pot has high winners but no eligible low winners, the high
+     * winners also take the low half ("Hi scoops").
+     *
+     * @param state The game state. The pots come from its pot manager.
+     * @param hiWinners The winners of the high hand.
+     * @param loWinners The winners of the low hand. Empty if no low qualifies.
+     * @return One [Winner] for each eligible winner in each pot.
+     */
     private fun awardPotHiLoManual(
         state: GameState,
         hiWinners: List<Pair<PlayerState, EvaluatedHand>>,
@@ -172,50 +196,26 @@ class OmahaStrategy(
         return result
     }
 
-    private fun findBestOmahaHand(holeCards: List<Card>, communityCards: List<Card>): EvaluatedHand = findBestHandCombination(
-        holeCards,
-        communityCards,
-        evaluate = { cards -> handEvaluator.evaluate(cards) },
-        compare = { a, b -> a.compareTo(b) },
-    ) ?: throw IllegalStateException("Could not evaluate hand")
-
-    private fun findBestOmahaLoHand(holeCards: List<Card>, communityCards: List<Card>): EvaluatedHand? = findBestHandCombination(
-        holeCards,
-        communityCards,
-        evaluate = { cards ->
-            val hand = loEvaluator.evaluate(cards)
-            if (LoHandEvaluator.isQualifying(hand)) hand else null
-        },
-        compare = { a, b -> LoHandEvaluator.compare(a, b) * -1 },
-    )
-
-    private fun findBestHandCombination(
-        holeCards: List<Card>,
-        communityCards: List<Card>,
-        evaluate: (List<Card>) -> EvaluatedHand?,
-        compare: (EvaluatedHand, EvaluatedHand) -> Int,
-    ): EvaluatedHand? {
-        var bestHand: EvaluatedHand? = null
-        val holeCardCombos = combinations(holeCards, 2)
-        val communityCombos = combinations(communityCards, 3)
-
-        for (hole in holeCardCombos) {
-            for (community in communityCombos) {
-                val hand = evaluate(hole + community) ?: continue
-                if (bestHand == null || compare(hand, bestHand) > 0) {
-                    bestHand = hand
-                }
-            }
-        }
-        return bestHand
-    }
-
+    /**
+     * Returns the players who tie for the best high hand.
+     *
+     * @param hands Each player and that player's best high hand.
+     * @return The players whose hand equals the best. More than one player ties
+     *   for a split.
+     */
     private fun findBestHands(hands: List<Pair<PlayerState, EvaluatedHand>>): List<Pair<PlayerState, EvaluatedHand>> {
         val sorted = hands.sortedByDescending { it.second }
         val best = sorted.first().second
         return sorted.filter { it.second.compareTo(best) == 0 }
     }
 
+    /**
+     * Returns the players who tie for the best (lowest) low hand.
+     *
+     * @param hands Each player and that player's best qualifying low hand.
+     * @return The players whose low hand equals the best. More than one player
+     *   ties for a split.
+     */
     private fun findBestLoHands(hands: List<Pair<PlayerState, EvaluatedHand>>): List<Pair<PlayerState, EvaluatedHand>> {
         val sorted = hands.sortedWith { a, b -> LoHandEvaluator.compare(a.second, b.second) }
         val best = sorted.first().second

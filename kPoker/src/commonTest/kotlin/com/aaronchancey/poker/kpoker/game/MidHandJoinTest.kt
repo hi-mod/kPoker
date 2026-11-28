@@ -1,18 +1,25 @@
 package com.aaronchancey.poker.kpoker.game
 
 import com.aaronchancey.poker.kpoker.betting.Action
+import com.aaronchancey.poker.kpoker.betting.LimitType
+import com.aaronchancey.poker.kpoker.game.PokerGame.Companion.gameFor
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
 import com.aaronchancey.poker.kpoker.player.Table
-import com.aaronchancey.poker.kpoker.variants.TexasHoldemGames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MidHandJoinTest {
 
-    private fun createGame() = TexasHoldemGames.noLimit(smallBlind = 10.0, bigBlind = 20.0, ante = 1.0)
+    private fun createGame() = gameFor(
+        variant = GameVariant.TEXAS_HOLDEM,
+        limitType = LimitType.NO_LIMIT,
+        smallBlind = 1.0,
+        bigBlind = 2.0,
+        minDenomination = 1.0,
+    )
 
     private fun createTableWithTwoPlayers(): Table {
         var table = Table.create("1", "Test Table", 6)

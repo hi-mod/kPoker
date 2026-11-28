@@ -6,16 +6,16 @@ import com.aaronchancey.poker.kpoker.player.PlayerState
 /**
  * Calculates the permitted betting actions for a player and validates the actions that players send.
  *
- * The bet limits come from the [BettingRules] that [BettingStructure.bettingType] selects: no-limit, pot-limit, or limit.
+ * The bet limits come from the [BettingRules] that [BettingStructure.limitType] selects: no-limit, pot-limit, or limit.
  *
  * @param structure the blinds, the ante, and the type of betting limit.
  */
 class BettingManager(
     private val structure: BettingStructure,
-    private val bettingRules: BettingRules = when (structure.bettingType) {
-        BettingType.POT_LIMIT -> PotLimitRules(structure)
-        BettingType.NO_LIMIT -> NoLimitRules(structure)
-        BettingType.LIMIT -> LimitRules(structure)
+    private val bettingRules: BettingRules = when (structure.limitType) {
+        LimitType.POT_LIMIT -> PotLimitRules(structure)
+        LimitType.NO_LIMIT -> NoLimitRules(structure)
+        LimitType.FIXED_LIMIT -> LimitRules(structure)
     },
 ) {
     /**
@@ -80,7 +80,7 @@ class BettingManager(
             minimumRaise = minOf(minRaise, playerState.chips),
             maximumBet = minOf(betLimits.maxBet, playerState.chips),
             amountToCall = minOf(amountToCall, playerState.chips),
-            bettingType = structure.bettingType,
+            bettingType = structure.limitType,
         )
     }
 

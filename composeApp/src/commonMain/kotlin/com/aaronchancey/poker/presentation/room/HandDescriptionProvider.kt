@@ -1,8 +1,7 @@
 package com.aaronchancey.poker.presentation.room
 
-import com.aaronchancey.poker.kpoker.evaluation.HandEvaluatorFactory
+import com.aaronchancey.poker.kpoker.evaluation.bestHands
 import com.aaronchancey.poker.kpoker.game.GameState
-import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.PlayerId
 
 /**
@@ -37,33 +36,22 @@ class HandDescriptionProvider {
 
         return try {
             val variant = gameState.variant
-            val evaluator = HandEvaluatorFactory.getEvaluator(variant)
+            val evaluator = variant.gameMetaData.handEvaluationRule
 
             if (communityCards.size >= 3) {
-                // Post-flop: full hand evaluation
-                val bestHands = when (variant) {
-                    GameVariant.TEXAS_HOLDEM -> {
-                        val allCards = holeCards + communityCards
-                        if (allCards.size >= 5) {
-                            evaluator.findBestHand(allCards, 5)
-                        } else {
-                            emptyList()
-                        }
-                    }
-
-                    else -> {
-                        // Omaha variants: must use exactly 2 hole cards + 3 community cards
-                        if (holeCards.size >= 2 && communityCards.size >= 3) {
-                            evaluator.findBestHand(holeCards, communityCards)
-                        } else {
-                            emptyList()
-                        }
+                // Post-flop: full hand evaluation. Each evaluator applies its own
+                // selection rule, so the same structured call works for every variant.
+                val bestHands = evaluator.bestHands(holeCards, communityCards)
+                buildString {
+                    append("High: ${bestHands.hi.description() }")
+                    appendLine()
+                    if (bestHands.lo != null) {
+                        append("Low: ${bestHands.lo?.description()}")
                     }
                 }
-                bestHands.joinToString(", ") { it.description() }
             } else {
                 // Pre-flop: partial evaluation of hole cards only
-                evaluator.evaluatePartial(holeCards)?.description() ?: ""
+                evaluator.highEvaluator.evaluatePartial(holeCards)?.description() ?: ""
             }
         } catch (_: Exception) {
             ""

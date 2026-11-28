@@ -92,8 +92,10 @@ class HandEvaluatorTest {
     @Test
     fun testFindBestHandFromSeven() {
         val cards = cards("As", "Ks", "Qs", "Js", "Ts", "2h", "3d")
-        val result = evaluator.findBestHand(cards, 5).first()
-        assertEquals(HandRank.ROYAL_FLUSH, result.rank)
+        // StandardHandEvaluator uses the any-five rule, so an empty board means
+        // "best five of these seven".
+        val result = evaluator.findBestHand(holeCards = cards, communityCards = emptyList())
+        assertEquals(HandRank.ROYAL_FLUSH, result?.rank)
     }
 
     @Test

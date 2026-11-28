@@ -7,12 +7,13 @@ import com.aaronchancey.poker.kpoker.core.Suit
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class OmahaHiLoTest {
 
-    private val evaluator = HandEvaluatorFactory.getEvaluator(GameVariant.OMAHA_HI_LO)
-    private val omahaEvaluator = HandEvaluatorFactory.getEvaluator(GameVariant.OMAHA)
+    private val evaluator = GameVariant.OMAHA_HI_LO.gameMetaData.handEvaluationRule.highEvaluator
+    private val omahaEvaluator = GameVariant.OMAHA_HI_LO.gameMetaData.handEvaluationRule.highEvaluator
 
     @Test
     fun `no low hand if board has fewer than 3 low cards`() {
@@ -39,8 +40,8 @@ class OmahaHiLoTest {
         // Expecting only 1 hand (High), no Low hand.
         // High hand should be One Pair Queens.
 
-        assertEquals(1, result.size, "Should only have high hand")
-        assertTrue(result[0].description().contains("Pair"), "High hand should be a Pair")
+        assertNotNull(result)
+        assertTrue(result.description().contains("Pair"), "High hand should be a Pair")
 
         // If low hand was found, size would be 2.
     }

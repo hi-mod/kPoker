@@ -1,7 +1,8 @@
 package com.aaronchancey.poker.room
 
+import com.aaronchancey.poker.kpoker.betting.LimitType
+import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
-import com.aaronchancey.poker.shared.model.GameVariant
 
 /**
  * Configuration for a server room.
@@ -16,7 +17,9 @@ data class RoomConfig(
     val minBuyIn: ChipAmount = 40.0,
     val maxBuyIn: ChipAmount = 200.0,
     val minDenomination: ChipAmount = 0.1,
-    val variant: GameVariant = GameVariant.TEXAS_HOLDEM_NL,
+    val variant: GameVariant,
+    val limitType: LimitType,
+    val maxRaises: Int? = null,
     val rakePercent: Double = 0.10,
     val rakeCap: ChipAmount = 6.0,
     val maxSpectators: Int = 100,

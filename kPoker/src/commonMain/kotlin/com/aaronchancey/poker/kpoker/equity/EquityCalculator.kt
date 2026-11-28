@@ -2,7 +2,6 @@ package com.aaronchancey.poker.kpoker.equity
 
 import com.aaronchancey.poker.kpoker.core.Card
 import com.aaronchancey.poker.kpoker.core.Deck
-import com.aaronchancey.poker.kpoker.evaluation.HandEvaluatorFactory
 import com.aaronchancey.poker.kpoker.game.GameVariant
 
 /**
@@ -38,7 +37,7 @@ object EquityCalculator {
         require(heroHoleCards.isNotEmpty()) { "Hero must have hole cards" }
         require(opponentCount > 0) { "Must have at least one opponent" }
 
-        val evaluator = HandEvaluatorFactory.getEvaluator(variant)
+        val evaluator = variant.gameMetaData.handEvaluationRule.highEvaluator
         val holeCardCount = heroHoleCards.size
         val communityCardsNeeded = 5 - communityCards.size
         val knownCards = heroHoleCards + communityCards
@@ -52,9 +51,10 @@ object EquityCalculator {
             val simCommunity = communityCards + deck.deal(communityCardsNeeded)
             val opponentHands = (1..opponentCount).map { deck.deal(holeCardCount) }
 
-            val heroHand = evaluator.findBestHand(heroHoleCards, simCommunity).first()
+            val heroHand = evaluator.findBestHand(heroHoleCards, simCommunity)
+                ?: error("no hero hand at showdown")
             val opponentBestHands = opponentHands.map { hand ->
-                evaluator.findBestHand(hand, simCommunity).first()
+                evaluator.findBestHand(hand, simCommunity) ?: error("no opponent at showdown")
             }
 
             val bestOpponent = opponentBestHands.max()
