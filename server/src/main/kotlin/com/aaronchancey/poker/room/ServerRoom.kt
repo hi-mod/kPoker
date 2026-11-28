@@ -313,13 +313,23 @@ class ServerRoom(
 
     suspend fun broadcastVisibleGameState() {
         val fullState = game.currentState
+        val actionRequest = game.getActionRequest()
+        val showdownRequest = game.getShowdownRequest()
         connectionManager.getConnections(config.roomId).forEach { connection ->
             val visibleState = if (isPlayerSeated(connection.playerId)) {
                 visibilityService.getVisibleState(fullState, connection.playerId)
             } else {
                 visibilityService.getSpectatorView(fullState)
             }
-            connectionManager.sendTo(config.roomId, connection.playerId, ServerMessage.GameStateUpdate(visibleState))
+            connectionManager.sendTo(
+                roomId = config.roomId,
+                playerId = connection.playerId,
+                message = ServerMessage.GameStateUpdate(
+                    state = visibleState,
+                    actionRequest = actionRequest,
+                    showdownRequest = showdownRequest,
+                ),
+            )
         }
     }
 

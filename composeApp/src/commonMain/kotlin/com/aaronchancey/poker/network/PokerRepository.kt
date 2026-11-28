@@ -76,11 +76,11 @@ class PokerRepository(
                     val updatedRoomInfo = current.roomInfo?.copy(
                         playerCount = message.state.table.playerCount,
                     )
-                    val clearActions = message.state.currentActor?.player?.id != current.playerId
                     current.copy(
                         gameState = message.state,
                         roomInfo = updatedRoomInfo ?: current.roomInfo,
-                        availableActions = if (clearActions) null else current.availableActions,
+                        availableActions = message.actionRequest?.takeIf { it.playerId == current.playerId },
+                        showdown = message.showdownRequest?.takeIf { it.playerId == current.playerId },
                     )
                 }
             }

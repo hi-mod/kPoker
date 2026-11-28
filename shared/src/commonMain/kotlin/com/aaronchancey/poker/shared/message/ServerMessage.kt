@@ -23,7 +23,11 @@ sealed class ServerMessage {
 
     @Serializable
     @SerialName("game_state_update")
-    data class GameStateUpdate(val state: GameState) : ServerMessage()
+    data class GameStateUpdate(
+        val state: GameState,
+        val actionRequest: ActionRequest? = null,
+        val showdownRequest: ShowdownRequest? = null,
+    ) : ServerMessage()
 
     @Serializable
     @SerialName("game_event")

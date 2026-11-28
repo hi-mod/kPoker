@@ -95,7 +95,7 @@ private fun RoomItem(
     ) {
         Column {
             Text(room.roomName, style = MaterialTheme.typography.titleMedium)
-            Text("${room.variant.gameMetaData.name} ${room.limitType}", style = MaterialTheme.typography.bodySmall)
+            Text("${room.variant.gameMetaData.name} ${room.limitType.displayName}", style = MaterialTheme.typography.bodySmall)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("${room.smallBlind}/${room.bigBlind}", style = MaterialTheme.typography.bodyMedium)
