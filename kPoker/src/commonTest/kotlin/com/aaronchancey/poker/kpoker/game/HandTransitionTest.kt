@@ -9,6 +9,7 @@ import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 import com.aaronchancey.poker.kpoker.player.Table
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
@@ -107,6 +108,27 @@ class HandTransitionTest {
                 "showdownStatus should be null at start of new hand after showdown",
             )
         }
+    }
+
+    @Test
+    fun `showdown request is offered to the pending actor and withheld after they show`() {
+        val game = createGame()
+        game.initialize(createHeadsUpTable())
+        game.startHand()
+        playToShowdown(game)
+
+        assertEquals(GamePhase.SHOWDOWN, game.currentState.phase)
+
+        // The first showdown actor is PENDING and must get a request to show or muck.
+        val firstActor = game.currentState.currentActor!!
+        assertEquals(ShowdownStatus.PENDING, firstActor.showdownStatus)
+        assertNotNull(game.getShowdownRequest(), "The pending actor must be prompted to show or muck")
+
+        // After the first actor shows, the next PENDING actor must also get a request.
+        game.processShowdownAction(Action.Show(firstActor.player.id))
+        val secondActor = game.currentState.currentActor!!
+        assertEquals(ShowdownStatus.PENDING, secondActor.showdownStatus)
+        assertNotNull(game.getShowdownRequest(), "The second pending actor must be prompted")
     }
 
     /**

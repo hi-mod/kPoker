@@ -1,5 +1,6 @@
 package com.aaronchancey.poker.kpoker.betting
 
+import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.PlayerState
 
@@ -21,9 +22,11 @@ class BettingManager(
     /**
      * Returns the permitted actions for [playerState] in the current betting round.
      *
-     * ALL_IN is permitted only when the stack is larger than the amount to call.
+     * The function offers ALL_IN only when the stack is more than the amount to call and
+     * another player in the hand still has uncommitted chips to contest it.
      * If the stack covers only the call, the player uses CALL for the full stack.
      *
+     * @param game the current game state. It supplies the players in the hand for the all-in rule.
      * @param playerState the player who acts.
      * @param currentBet the highest bet in the current round.
      * @param potSize the total pot. Pot-limit rules use it to calculate the maximum bet.
@@ -31,6 +34,7 @@ class BettingManager(
      * @return the permitted actions, the bet limits, and the amount to call. The amount to call is never more than the stack.
      */
     fun getValidActions(
+        game: GameState,
         playerState: PlayerState,
         currentBet: ChipAmount,
         potSize: ChipAmount,
@@ -66,8 +70,11 @@ class BettingManager(
                 add(ActionType.RAISE)
             }
 
-            // All-in is a raise. A stack that only covers the call uses CALL.
-            if (playerState.chips > amountToCall) {
+            // All-in is a raise. Offer it only when another player in the hand still has
+            // uncommitted chips to contest it. A stack that only covers the call uses CALL.
+            if (playerState.chips > amountToCall &&
+                game.playersInHand.any { it.player.id != playerState.player.id && it.chips > 0 }
+            ) {
                 add(ActionType.ALL_IN)
             }
         }

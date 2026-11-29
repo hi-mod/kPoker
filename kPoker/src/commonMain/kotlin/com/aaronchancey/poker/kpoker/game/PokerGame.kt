@@ -59,6 +59,10 @@ class PokerGame(
         eventListeners.add(listener)
     }
 
+    fun removeEventListener(listener: (GameEvent) -> Unit) {
+        eventListeners.remove(listener)
+    }
+
     private fun emit(event: GameEvent) {
         eventListeners.forEach { it(event) }
     }
@@ -947,7 +951,7 @@ class PokerGame(
     fun getShowdownRequest(): ShowdownRequest? {
         if (state.phase != GamePhase.SHOWDOWN) return null
         val actor = state.currentActor ?: return null
-        if (actor.showdownStatus != ShowdownStatus.SHOWN) return null
+        if (actor.showdownStatus == ShowdownStatus.SHOWN) return null
 
         val isLastStanding = isLastPlayerStanding()
         val mustShow = state.showdownAggressorId == actor.player.id
@@ -975,6 +979,7 @@ class PokerGame(
         val round = state.bettingRound ?: return null
 
         return bettingManager.getValidActions(
+            game = state,
             playerState = actor,
             currentBet = round.currentBet,
             potSize = state.effectivePot,

@@ -15,8 +15,10 @@ import io.ktor.server.websocket.sendSerialized
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.close
-import java.util.UUID
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.ensureActive
 
 fun Route.routeGameSocket() {
     val roomManager by lazy { application.attributes[RoomManagerKey] }
@@ -35,7 +37,7 @@ fun Route.routeGameSocket() {
         // Reuse existing playerId if provided, otherwise generate new
         val requestedPlayerId = call.parameters["playerId"]
         val isReturningPlayer = !requestedPlayerId.isNullOrBlank()
-        val playerId = if (isReturningPlayer) requestedPlayerId else UUID.randomUUID().toString()
+        val playerId = if (isReturningPlayer) requestedPlayerId else Uuid.random().toString()
 
         application.log.info("[GameSocket] Connection opened: roomId=$roomId, requestedPlayerId=$requestedPlayerId, assignedPlayerId=$playerId, isReturningPlayer=$isReturningPlayer")
 
@@ -69,6 +71,9 @@ fun Route.routeGameSocket() {
         } catch (_: ClosedReceiveChannelException) {
             application.log.info("[GameSocket] Client disconnected (channel closed): playerId=$playerId, roomId=$roomId")
         } catch (e: Exception) {
+            if (e is CancellationException) {
+                ensureActive()
+            }
             application.log.error("[GameSocket] Error: playerId=$playerId, roomId=$roomId, error=${e.message}")
             sendSerialized<ServerMessage>(ServerMessage.Error("INTERNAL_ERROR", e.message ?: "Unknown error"))
         } finally {
@@ -81,7 +86,7 @@ fun Route.routeGameSocket() {
 
                 // NOTE: We do NOT stand the player up here anymore.
                 // This allows them to reconnect and resume their seat.
-                // The room logic should eventually timeout inactive players (future improvement).
+                // The room logic should eventually time out inactive players (future improvement).
             }
         }
     }

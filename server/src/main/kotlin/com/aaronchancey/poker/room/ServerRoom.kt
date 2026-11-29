@@ -27,7 +27,11 @@ import com.aaronchancey.poker.ws.ConnectionManager
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -124,33 +128,46 @@ class ServerRoom(
         maxRaises = config.maxRaises,
     )
 
-    private fun setupEventListeners() {
-        game.addEventListener { event ->
-            scope.launch {
-                connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(event))
-                broadcastVisibleGameState()
+    private val gameEvents = callbackFlow {
+        val listener: (GameEvent) -> Unit = { event ->
+            trySend(
+                EventBroadcast(
+                    event = event,
+                    state = game.currentState,
+                    actionRequest = game.getActionRequest(),
+                    showdownRequest = game.getShowdownRequest(),
+                ),
+            )
+        }
+        game.addEventListener(listener)
+        awaitClose { game.removeEventListener(listener) }
+    }.buffer(Channel.UNLIMITED)
 
-                when (event) {
-                    is GameEvent.TurnChanged -> {
-                        // Check if we're in showdown phase - send ShowdownRequired instead of ActionRequired
-                        if (game.currentState.phase == GamePhase.SHOWDOWN) {
-                            game.getShowdownRequest()?.let { showdownRequest ->
-                                connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
-                            }
-                        } else {
-                            game.getActionRequest()?.let { actionRequest ->
-                                connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
-                            }
+    private fun setupEventListeners() = scope.launch {
+        gameEvents.collect { broadcastEvent ->
+            connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(broadcastEvent.event))
+            broadcastVisibleGameState()
+
+            when (broadcastEvent.event) {
+                is GameEvent.TurnChanged -> {
+                    // Check if we're in showdown phase - send ShowdownRequired instead of ActionRequired
+                    if (broadcastEvent.state.phase == GamePhase.SHOWDOWN) {
+                        broadcastEvent.showdownRequest?.let { showdownRequest ->
+                            connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
+                        }
+                    } else {
+                        broadcastEvent.actionRequest?.let { actionRequest ->
+                            connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ActionRequired(actionRequest))
                         }
                     }
-
-                    is GameEvent.HandComplete -> {
-                        delay(5.seconds)
-                        startHandIfReady()
-                    }
-
-                    else -> Unit
                 }
+
+                is GameEvent.HandComplete -> {
+                    delay(5.seconds)
+                    startHandIfReady()
+                }
+
+                else -> Unit
             }
         }
     }

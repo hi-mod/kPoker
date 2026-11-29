@@ -5,6 +5,8 @@ import com.aaronchancey.poker.shared.message.ServerMessage
 import io.ktor.server.websocket.WebSocketServerSession
 import io.ktor.server.websocket.sendSerialized
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,6 +41,7 @@ class ConnectionManager {
             try {
                 connection.session.sendSerialized(message)
             } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
                 // Connection might be closed, will be cleaned up elsewhere
             }
         }
@@ -49,6 +52,7 @@ class ConnectionManager {
         try {
             connection?.session?.sendSerialized(message)
         } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             // Connection might be closed
         }
     }
@@ -60,6 +64,7 @@ class ConnectionManager {
                 connection.session.sendSerialized(message)
                 println("broadCastExcept Sent message: $message")
             } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
                 // Connection might be closed
             }
         }

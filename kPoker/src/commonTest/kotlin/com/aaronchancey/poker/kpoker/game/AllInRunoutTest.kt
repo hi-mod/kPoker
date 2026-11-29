@@ -66,6 +66,24 @@ class AllInRunoutTest {
 
     private fun PokerGame.seatState(seat: Int): PlayerState = assertNotNull(currentState.table.getSeat(seat)?.playerState, "Seat $seat is empty")
 
+    /**
+     * Builds a [GameState] whose players in the hand have the given [stacks].
+     * A player with chips is [PlayerStatus.ACTIVE]. A player with no chips is
+     * [PlayerStatus.ALL_IN], so `playersInHand` includes them but the all-in rule
+     * excludes them. Use it to set the opponents that [BettingManager.getValidActions]
+     * inspects when it decides to offer ALL_IN.
+     */
+    private fun gameWith(vararg stacks: Double): GameState {
+        val table = stacks.foldIndexed(Table.create("t", "Test", maxOf(stacks.size, 2))) { index, acc, chips ->
+            acc.sitPlayer(
+                seatNumber = index + 1,
+                playerState = PlayerState(Player("opp${index + 1}", "Opp${index + 1}"), chips = chips)
+                    .withStatus(if (chips > 0.0) PlayerStatus.ACTIVE else PlayerStatus.ALL_IN),
+            )
+        }
+        return GameState(table = table)
+    }
+
     /** Runs [act] for each actor until the phase changes. Fails if the phase does not change. */
     private fun PokerGame.actUntilPhaseChanges(act: PokerGame.() -> Unit) {
         val phase = currentState.phase
@@ -220,21 +238,66 @@ class AllInRunoutTest {
         val manager = BettingManager(BettingStructure.noLimit(smallBlind = 1.0, bigBlind = 2.0))
         val shortStack = PlayerState(Player("p", "P"), chips = 30.0)
 
-        val request = manager.getValidActions(shortStack, currentBet = 50.0, potSize = 100.0, minRaise = 2.0)
+        val request = manager.getValidActions(
+            game = gameWith(100.0),
+            playerState = shortStack,
+            currentBet = 50.0,
+            potSize = 100.0,
+            minRaise = 2.0,
+        )
 
         assertEquals(setOf(ActionType.FOLD, ActionType.CALL), request.validActions)
         assertEquals(30.0, request.amountToCall)
     }
 
     @Test
-    fun `all-in is offered when the stack covers more than the call`() {
+    fun `all-in is offered when the stack covers more than the call and an opponent has chips`() {
         val manager = BettingManager(BettingStructure.noLimit(smallBlind = 1.0, bigBlind = 2.0))
-        val bigStack = PlayerState(Player("p", "P"), chips = 80.0)
+        val bigStack = PlayerState(Player("p", "P"), chips = 100.0)
 
-        val request = manager.getValidActions(bigStack, currentBet = 50.0, potSize = 100.0, minRaise = 2.0)
+        // The opponent has an equal 100-chip stack, so the opponent can contest the all-in.
+        val request = manager.getValidActions(
+            game = gameWith(100.0),
+            playerState = bigStack,
+            currentBet = 50.0,
+            potSize = 100.0,
+            minRaise = 2.0,
+        )
 
         assertTrue(ActionType.ALL_IN in request.validActions)
         assertFalse(ActionType.CHECK in request.validActions)
+    }
+
+    @Test
+    fun `all-in is not offered when every opponent is already all-in`() {
+        val manager = BettingManager(BettingStructure.noLimit(smallBlind = 1.0, bigBlind = 2.0))
+        val bigStack = PlayerState(Player("p", "P"), chips = 100.0)
+
+        // The only opponent has no chips left, so no player can contest the all-in.
+        val request = manager.getValidActions(
+            game = gameWith(0.0),
+            playerState = bigStack,
+            currentBet = 50.0,
+            potSize = 100.0,
+            minRaise = 2.0,
+        )
+
+        assertFalse(ActionType.ALL_IN in request.validActions, "No opponent has chips, so the all-in is hidden")
+        assertTrue(ActionType.RAISE in request.validActions, "The player can still raise")
+    }
+
+    @Test
+    fun `all-in is offered through getActionRequest when an opponent has chips`() {
+        val game = createGame(100.0, 100.0)
+        game.limpToFlop()
+
+        game.bet(20.0) // seat 1 bets; seat 2 now faces the bet
+
+        val request = assertNotNull(game.getActionRequest(), "Seat 2 must have an action request")
+        assertTrue(
+            ActionType.ALL_IN in request.validActions,
+            "Facing a bet with an opponent who has chips, all-in is offered",
+        )
     }
 
     private companion object {
