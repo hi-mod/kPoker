@@ -49,26 +49,18 @@ class ShowdownOpsImpl : ShowdownOps {
         winners: List<Pair<PlayerState, EvaluatedHand>>,
         potPortion: Double,
         potTypeSuffix: String,
-    ): List<Winner> {
-        val result = mutableListOf<Winner>()
-        for ((amount, eligiblePlayerIds, isMain) in state.potManager.pots) {
-            val eligibleWinners = winners.filter { it.first.player.id in eligiblePlayerIds }
-            if (eligibleWinners.isNotEmpty()) {
-                val amountForThisGroup = amount * potPortion
-                val share = amountForThisGroup / eligibleWinners.size
-                for ((player, hand) in eligibleWinners) {
-                    result.add(
-                        Winner(
-                            playerId = player.player.id,
-                            amount = share,
-                            handDescription = hand.description(),
-                            potType = (if (isMain) "main" else "side") + potTypeSuffix,
-                        ),
-                    )
-                }
-            }
+    ): List<Winner> = state.potManager.pots.flatMap { pot ->
+        val eligibleWinners = winners.filter { it.first.player.id in pot.eligiblePlayerIds }
+        if (eligibleWinners.isEmpty()) return@flatMap emptyList()
+        val share = pot.amount * potPortion / eligibleWinners.size
+        eligibleWinners.map { (playerState, hand) ->
+            Winner(
+                playerId = playerState.player.id,
+                amount = share,
+                handDescription = hand.description(),
+                potType = (if (pot.isMain) "main" else "side") + potTypeSuffix,
+            )
         }
-        return result
     }
 }
 
@@ -160,40 +152,49 @@ class OmahaStrategy(
      * @param loWinners The winners of the low hand. Empty if no low qualifies.
      * @return One [Winner] for each eligible winner in each pot.
      */
-    private fun awardPotHiLoManual(
+    internal fun awardPotHiLoManual(
         state: GameState,
         hiWinners: List<Pair<PlayerState, EvaluatedHand>>,
         loWinners: List<Pair<PlayerState, EvaluatedHand>>,
-    ): List<Winner> {
-        val result = mutableListOf<Winner>()
-        for ((amount, eligiblePlayerIds, isMain) in state.potManager.pots) {
-            val hiShare = if (loWinners.isEmpty()) amount else amount / 2
-            val loShare = amount - hiShare
+    ): List<Winner> = state.potManager.pots.flatMap { pot ->
+        val label = if (pot.isMain) "main" else "side"
+        val eligibleHi = hiWinners.filter { it.first.player.id in pot.eligiblePlayerIds }
+        val eligibleLo = loWinners.filter { it.first.player.id in pot.eligiblePlayerIds }
 
-            val eligibleHi = hiWinners.filter { it.first.player.id in eligiblePlayerIds }
-            if (eligibleHi.isNotEmpty()) {
-                val perPlayer = hiShare / eligibleHi.size
-                for ((player, hand) in eligibleHi) {
-                    result.add(Winner(player.player.id, perPlayer, hand.description(), if (isMain) "main-hi" else "side-hi"))
-                }
-            }
+        val hiShare = if (loWinners.isEmpty()) pot.amount else pot.amount / 2
+        val loShare = pot.amount - hiShare
 
-            if (loWinners.isNotEmpty()) {
-                val eligibleLo = loWinners.filter { it.first.player.id in eligiblePlayerIds }
-                if (eligibleLo.isNotEmpty()) {
-                    val perPlayer = loShare / eligibleLo.size
-                    for ((player, hand) in eligibleLo) {
-                        result.add(Winner(player.player.id, perPlayer, "Lo: ${hand.description()}", if (isMain) "main-lo" else "side-lo"))
-                    }
-                } else if (eligibleHi.isNotEmpty()) {
-                    val perPlayer = loShare / eligibleHi.size
-                    for ((player, _) in eligibleHi) {
-                        result.add(Winner(player.player.id, perPlayer, "Hi scoops", if (isMain) "main" else "side"))
-                    }
-                }
-            }
+        val hiAwards = eligibleHi.map { (player, hand) ->
+            Winner(
+                playerId = player.player.id,
+                amount = hiShare / eligibleHi.size,
+                handDescription = hand.description(),
+                potType = "$label-hi",
+            )
         }
-        return result
+
+        val loAwards = when {
+            loWinners.isEmpty() -> emptyList()
+            eligibleLo.isNotEmpty() -> eligibleLo.map { (player, hand) ->
+                Winner(
+                    playerId = player.player.id,
+                    amount = loShare / eligibleLo.size,
+                    handDescription = "Lo: ${hand.description()}",
+                    potType = "$label-lo",
+                )
+            }
+            eligibleHi.isNotEmpty() -> eligibleHi.map { (player, _) ->
+                Winner(
+                    playerId = player.player.id,
+                    amount = loShare / eligibleHi.size,
+                    handDescription = "Hi scoops",
+                    potType = label,
+                )
+            }
+            else -> emptyList()
+        }
+
+        hiAwards + loAwards
     }
 
     /**
