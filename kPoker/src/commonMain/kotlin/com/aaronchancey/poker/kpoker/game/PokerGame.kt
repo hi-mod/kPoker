@@ -249,20 +249,19 @@ class PokerGame(
         val eligibleSeats = getSortedEligibleSeatNumbers()
         val newDealerSeat = getSeatAtOffset(state.dealerSeatNumber, 1, eligibleSeats)
 
-        state = state.copy(dealerSeatNumber = newDealerSeat)
-
-        // Update player states
-        var table = state.table
-        for ((number, playerState) in state.table.seats) {
-            if (playerState != null) {
-                table = table.updateSeat(number) { s ->
-                    s.updatePlayerState { ps ->
-                        ps.copy(isDealer = s.number == newDealerSeat)
-                    }
-                }
+        val newSeats = state.table.seats.map { seat ->
+            val ps = seat.playerState ?: return@map seat
+            val shouldDeal = seat.number == newDealerSeat
+            if (ps.isDealer == shouldDeal) {
+                seat
+            } else {
+                seat.copy(playerState = ps.copy(isDealer = shouldDeal))
             }
         }
-        state = state.withTable(table)
+
+        state = state
+            .copy(dealerSeatNumber = newDealerSeat)
+            .withTable(state.table.copy(seats = newSeats))
     }
 
     /**
