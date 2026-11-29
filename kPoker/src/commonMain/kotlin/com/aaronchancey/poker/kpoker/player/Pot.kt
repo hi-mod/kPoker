@@ -18,56 +18,33 @@ data class PotManager(
     val pots: List<Pot> = emptyList(),
 ) {
     val totalPot: ChipAmount get() = pots.sumOf { it.amount }
-    val mainPot: Pot? get() = pots.firstOrNull { it.isMain }
 
     fun collectBets(playerBets: Map<PlayerId, ChipAmount>): PotManager {
-        if (playerBets.isEmpty()) return this
+        val positiveBets = playerBets.filterValues { it > 0 }
+        if (positiveBets.isEmpty()) return this
 
-        val sortedBets = playerBets.entries
-            .filter { it.value > 0 }
-            .sortedBy { it.value }
+        val levels = positiveBets.values.distinct().sorted()
 
-        if (sortedBets.isEmpty()) return this
-
-        val newPots = mutableListOf<Pot>()
-        val remainingBets = playerBets.toMutableMap()
-        var previousLevel: ChipAmount = 0.0
-
-        val betLevels = sortedBets.map { it.value }.distinct()
-
-        for (level in betLevels) {
-            val contribution = level - previousLevel
-            val contributors = remainingBets.filter { it.value >= level }.keys
-
-            if (contribution > 0 && contributors.isNotEmpty()) {
-                val potAmount = contribution * contributors.size
-                val isMain = newPots.isEmpty() && pots.isEmpty()
-
-                newPots.add(
-                    Pot(
-                        amount = potAmount,
-                        eligiblePlayerIds = contributors,
-                        isMain = isMain,
-                    ),
-                )
-            }
-            previousLevel = level
+        val newPots = (listOf(0.0) + levels).zipWithNext { previousLevel, level ->
+            val contributors = positiveBets.filterValues { it >= level }.keys
+            Pot(
+                amount = (level - previousLevel) * contributors.size,
+                eligiblePlayerIds = contributors,
+                isMain = pots.isEmpty() && previousLevel == 0.0,
+            )
         }
 
-        // Merge with existing pots
         val allPots = if (pots.isEmpty()) {
             newPots
         } else {
-            val merged = pots.toMutableList()
-            for (newPot in newPots) {
-                val existingMain = merged.indexOfFirst { it.isMain && it.eligiblePlayerIds == newPot.eligiblePlayerIds }
-                if (existingMain >= 0) {
-                    merged[existingMain] = merged[existingMain].add(newPot.amount)
+            newPots.fold(pots) { acc, newPot ->
+                val index = acc.indexOfFirst { it.isMain && it.eligiblePlayerIds == newPot.eligiblePlayerIds }
+                if (index >= 0) {
+                    acc.mapIndexed { i, pot -> if (i == index) pot.add(newPot.amount) else pot }
                 } else {
-                    merged.add(newPot.copy(isMain = false))
+                    acc + newPot.copy(isMain = false)
                 }
             }
-            merged
         }
 
         return copy(pots = allPots)
