@@ -264,6 +264,14 @@ class PokerGame(
             .withTable(state.table.copy(seats = newSeats))
     }
 
+    data class AntePayment(
+        val seatNumber: Int,
+        val playerId: PlayerId,
+        val newChips: ChipAmount,
+        val amount: ChipAmount,
+        val newStatus: PlayerStatus,
+    )
+
     /**
      * Takes the ante from each player who has chips and adds the total to the pot as dead money.
      *
@@ -279,32 +287,39 @@ class PokerGame(
         val eligibleSeats = state.table.seatsWithChips
         if (eligibleSeats.isEmpty()) return
 
-        var totalAntes = 0.0
-        val eligiblePlayerIds = mutableSetOf<PlayerId>()
+        val payments = eligibleSeats
+            .filter { it.playerState != null && it.playerState.chips > 0.0 }
+            .mapNotNull { seat ->
+                if (seat.player == null) return@mapNotNull null
+                if (seat.playerState == null) return@mapNotNull null
+                val actualAnte = minOf(anteAmount, seat.playerState.chips)
+                val newChips = seat.playerState.chips - actualAnte
+                AntePayment(
+                    seatNumber = seat.number,
+                    playerId = seat.player!!.id,
+                    newChips = newChips,
+                    amount = actualAnte,
+                    newStatus = if (newChips == 0.0) PlayerStatus.ALL_IN else seat.playerState.status,
+                )
+            }
 
-        for ((number, playerState) in eligibleSeats) {
-            if (playerState == null) continue
-            val actualAnte = minOf(anteAmount, playerState.chips)
-            if (actualAnte <= 0) continue
+        val totalAntes = payments.sumOf { it.amount }
+        val eligiblePlayerIds = payments.map { it.playerId }.toSet()
 
-            val newChips = playerState.chips - actualAnte
-            val newStatus = if (newChips == 0.0) PlayerStatus.ALL_IN else playerState.status
+        state = state.copy(
+            table = payments.fold(state.table) { table, p ->
+                table.updateSeat(p.seatNumber) {
+                    it.copy(
+                        playerState = it.playerState?.copy(
+                            chips = p.newChips,
+                            status = p.newStatus,
+                        ),
+                    )
+                }
+            },
+        )
 
-            state = state.withTable(
-                state.table.updateSeat(number) { s ->
-                    s.updatePlayerState { ps ->
-                        ps.copy(
-                            chips = newChips,
-                            status = newStatus,
-                        )
-                    }
-                },
-            )
-
-            totalAntes += actualAnte
-            eligiblePlayerIds.add(playerState.player.id)
-            emit(GameEvent.BlindPosted(playerState.player.id, actualAnte, BlindType.ANTE))
-        }
+        payments.forEach { emit(GameEvent.BlindPosted(it.playerId, it.amount, BlindType.ANTE)) }
 
         if (totalAntes > 0) {
             state = state.copy(
