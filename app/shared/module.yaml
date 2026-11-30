@@ -1,0 +1,56 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, iosArm64, iosSimulatorArm64, wasmJs ]
+
+dependencies:
+  - //core: exported
+  - //kPoker: exported
+  - $compose.runtime: exported
+  - $compose.foundation: exported
+  - $compose.material3: exported
+  - $compose.ui: exported
+  - $compose.components.resources: exported
+  - $compose.preview: exported
+  - $libs.navigation3.ui: exported
+  - $libs.material3.adaptive.navigation3: exported
+  - $libs.lifecycle.viewmodel.navigation3: exported
+  - $libs.androidx.lifecycle.viewmodel.compose: exported
+  - $libs.androidx.lifecycle.runtime.compose: exported
+  - $libs.kotlinx.coroutines.core: exported
+  - $libs.multiplatform.settings: exported
+  - $libs.koin.core: exported
+  - $libs.koin.compose: exported
+  - $libs.koin.compose.viewmodel: exported
+  - $libs.koin.compose.navigation3: exported
+  - $libs.ktor.client.core
+  - $libs.ktor.client.websockets
+  - $libs.ktor.client.content.negotiation
+  - $libs.ktor.serialization.json
+
+dependencies@android:
+  - $libs.ktor.client.okhttp
+  - $compose.uiTooling
+
+dependencies@jvm:
+  - $libs.jlayer
+  - $libs.ktor.client.cio
+
+dependencies@ios:
+  - $libs.ktor.client.darwin
+
+dependencies@wasmJs:
+  - $libs.ktor.client.js
+
+test-dependencies:
+  - $libs.kotlinx.coroutines.test
+
+settings:
+  compose:
+    enabled: true
+    resources:
+      packageName: poker.composeapp.generated.resources
+      exposedAccessors: true
+  kotlin:
+    serialization: json
+  android:
+    namespace: com.aaronchancey.poker.shared

@@ -1,6 +1,6 @@
 # Poker
 
-A full-stack, real-time multiplayer poker application built with **Kotlin Multiplatform** and **Compose Multiplatform**. Runs on Android, iOS, Web (Wasm/JS), and Desktop from a single codebase, backed by a Ktor WebSocket server.
+A full-stack, real-time multiplayer poker application built with **Kotlin Multiplatform** and **Compose Multiplatform**. It runs on Android, iOS, Web (Wasm), and Desktop from a single codebase, backed by a Ktor WebSocket server. The project uses the [Kotlin Toolchain](https://kotlin-toolchain.org/) build system (`module.yaml` modules and the `kotlin` wrapper), not Gradle.
 
 ## Features
 

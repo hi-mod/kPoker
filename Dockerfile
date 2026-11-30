@@ -1,40 +1,34 @@
 # --- BUILD STAGE ---
-FROM mingc/android-build-box AS build
+# The Kotlin Toolchain wrapper downloads its own pinned JDK and CLI, so the
+# build image only needs a shell plus curl and unzip to bootstrap it.
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /project
 
-# 1. Copy Gradle configuration first to cache dependencies
-COPY gradlew .
-COPY gradle gradle
-COPY build.gradle.kts .
-COPY settings.gradle.kts .
-COPY gradle.properties .
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl unzip \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy all module build files
-COPY composeApp/build.gradle.kts composeApp/
-COPY kPoker/build.gradle.kts kPoker/
-COPY server/build.gradle.kts server/
-COPY shared/build.gradle.kts shared/
+# 1. Copy the wrapper and project model first, then warm the toolchain download
+#    into a cached layer before the sources change.
+COPY kotlin kotlin.bat project.yaml libs.versions.toml ./
+RUN chmod +x ./kotlin && ./kotlin --help > /dev/null 2>&1 || true
 
-# 2. Download dependencies (This layer will be cached)
-RUN chmod +x ./gradlew
-RUN ./gradlew help --no-daemon
-
-# 3. Copy source code and build
+# 2. Copy the sources and build the deployment artifacts.
+#    - The server as an executable (fat) jar.
+#    - The web client as an optimised Wasm release bundle.
 COPY . .
-RUN chmod +x ./gradlew
-# Using Production Distribution for deployment
-RUN ./gradlew :composeApp:wasmJsBrowserDistribution :server:shadowJar --no-daemon
+RUN ./kotlin package -m server -f executable-jar
+RUN ./kotlin build -m webApp -v release
 
 # --- RUNTIME STAGE ---
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre AS runtime
 EXPOSE 8080
 WORKDIR /app
 
-# Copy the Production Wasm frontend files to the 'static' folder
-COPY --from=build /project/composeApp/build/dist/wasmJs/productionExecutable /app/static
+# Production Wasm frontend, served by Ktor from the working-directory `static` folder.
+COPY --from=build /project/build/tasks/_webApp_buildWasmJsAppWasmJsRelease /app/static
 
-# Copy the Ktor Server Fat JAR
-COPY --from=build /project/server/build/libs/*-all.jar /app/ktor-server.jar
+# Ktor server executable jar.
+COPY --from=build /project/build/tasks/_server_executableJarJvm/server-jvm-executable.jar /app/ktor-server.jar
 
-# Run the server
 ENTRYPOINT ["java", "-jar", "/app/ktor-server.jar"]

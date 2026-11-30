@@ -1,4 +1,4 @@
-# Build outputs (except Wasm distribution)
+# Build outputs (regenerated inside the image by ./kotlin)
 **/.gradle/
 **/.kotlin/
 **/build/
@@ -19,8 +19,8 @@
 .DS_Store
 Thumbs.db
 
-# iOS app (not needed for server build)
-iosApp/
+# iOS app (not needed for the server/web build)
+app/iosApp/
 
 # Test outputs
 **/test-results/
