@@ -4,6 +4,6 @@ product:
 
 settings:
   kotlin:
-    serialization: json
+    serialization: enabled
   android:
     namespace: com.aaronchancey.poker.kpoker

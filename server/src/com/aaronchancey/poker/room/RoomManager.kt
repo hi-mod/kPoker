@@ -11,6 +11,7 @@ import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.close
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -29,14 +30,23 @@ import kotlinx.coroutines.sync.withLock
 class RoomManager(
     private val connectionManager: ConnectionManager,
     private val persistenceManager: PersistenceManager,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     private val rooms = ConcurrentHashMap<String, ServerRoom>()
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val roomFileTimestamps = ConcurrentHashMap<String, Long>()
 
     private val managementMutex = Mutex()
+    private val started = AtomicBoolean(false)
 
-    init {
+    /**
+     * Restores saved rooms, then starts the room monitor and the file watcher.
+     *
+     * Call this one time after construction. Later calls do nothing. The monitor
+     * and the watcher run on the injected [scope], so a test can supply a scope
+     * it controls, or skip [start] to keep the manager inert.
+     */
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
         restoreRooms()
         startRoomMonitor()
         startFileWatcher()
@@ -113,6 +123,7 @@ class RoomManager(
                 saveRoom(room.config.roomId)
             }
         }
+        room.start()
     }
 
     private fun constructRoom(data: RoomStateData): ServerRoom {

@@ -51,6 +51,6 @@ settings:
       packageName: poker.composeapp.generated.resources
       exposedAccessors: true
   kotlin:
-    serialization: json
+    serialization: enabled
   android:
     namespace: com.aaronchancey.poker.shared

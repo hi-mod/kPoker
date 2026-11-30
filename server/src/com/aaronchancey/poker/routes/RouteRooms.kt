@@ -36,6 +36,7 @@ fun Route.routeRooms() {
         val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
         val persistenceManager = FilePersistenceManager()
         val manager = RoomManager(connectionManager, persistenceManager)
+        manager.start()
 
         application.attributes.put(RoomManagerKey, manager)
         application.attributes.put(ConnectionManagerKey, connectionManager)

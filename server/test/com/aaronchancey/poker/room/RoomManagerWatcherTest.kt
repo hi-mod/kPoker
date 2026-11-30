@@ -108,11 +108,15 @@ class RoomManagerWatcherTest {
             {
                 "roomId": "$roomId",
                 "roomName": "New External Room",
+                "minDenomination": 0.1,
                 "maxPlayers": 2,
                 "smallBlind": 1,
                 "bigBlind": 2,
+                "ante": 1,
                 "minBuyIn": 40,
                 "maxBuyIn": 200,
+                "variant": "TEXAS_HOLDEM",
+                "limitType": "NO_LIMIT",
                 "gameState": {
                     "table": {
                         "id": "table-$roomId",

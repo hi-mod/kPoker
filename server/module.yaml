@@ -21,6 +21,6 @@ settings:
   ktor: enabled
   junit: junit-4
   kotlin:
-    serialization: json
+    serialization: enabled
   jvm:
     mainClass: com.aaronchancey.poker.ApplicationKt
