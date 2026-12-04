@@ -47,7 +47,7 @@ import kotlinx.coroutines.sync.withLock
  * - Visibility filtering (via VisibilityService)
  * - Broadcasting state to connected clients
  */
-class ServerRoom(
+class GameSession(
     val config: RoomConfig,
     private val connectionManager: ConnectionManager,
     private val visibilityService: VisibilityService = StandardVisibility(),

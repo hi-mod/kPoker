@@ -1,7 +1,7 @@
 package com.aaronchancey.poker.routes
 
 import com.aaronchancey.poker.kpoker.events.GameEvent
-import com.aaronchancey.poker.room.ServerRoom
+import com.aaronchancey.poker.room.GameSession
 import com.aaronchancey.poker.shared.message.ClientMessage
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
@@ -96,7 +96,7 @@ private suspend fun handleClientMessage(
     message: ClientMessage,
     playerId: String,
     playerName: String,
-    room: ServerRoom,
+    room: GameSession,
     roomId: String,
     connectionManager: ConnectionManager,
     session: WebSocketServerSession,

@@ -32,7 +32,7 @@ class RoomManager(
     private val persistenceManager: PersistenceManager,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
-    private val rooms = ConcurrentHashMap<String, ServerRoom>()
+    private val rooms = ConcurrentHashMap<String, GameSession>()
     private val roomFileTimestamps = ConcurrentHashMap<String, Long>()
 
     private val managementMutex = Mutex()
@@ -117,7 +117,7 @@ class RoomManager(
         )
     }
 
-    private fun configureRoom(room: ServerRoom) {
+    private fun configureRoom(room: GameSession) {
         room.addGameEventListener { event ->
             if (event !is GameEvent.ChatMessage) {
                 saveRoom(room.config.roomId)
@@ -126,8 +126,8 @@ class RoomManager(
         room.start()
     }
 
-    private fun constructRoom(data: RoomStateData): ServerRoom {
-        val room = ServerRoom(
+    private fun constructRoom(data: RoomStateData): GameSession {
+        val room = GameSession(
             roomId = data.roomId,
             roomName = data.roomName,
             minDenomination = data.minDenomination,
@@ -275,12 +275,12 @@ class RoomManager(
         minDenomination: ChipAmount = 1.0,
         variant: GameVariant = GameVariant.TEXAS_HOLDEM,
         limitType: LimitType = LimitType.FIXED_LIMIT,
-    ): ServerRoom {
+    ): GameSession {
         require(RoomPolicy.isAllowed(variant, limitType)) {
             "${variant.gameMetaData.name} is not offered as $limitType."
         }
 
-        val room = ServerRoom(
+        val room = GameSession(
             roomId = roomId,
             roomName = roomName,
             minDenomination = minDenomination,
@@ -299,7 +299,7 @@ class RoomManager(
         return room
     }
 
-    fun getRoom(roomId: String): ServerRoom? = rooms[roomId]
+    fun getRoom(roomId: String): GameSession? = rooms[roomId]
 
     fun listRooms(): List<RoomInfo> = rooms.values.map { it.getRoomInfo() }
 

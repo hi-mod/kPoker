@@ -16,10 +16,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * Tests the event-broadcast lifecycle of [ServerRoom].
+ * Tests the event-broadcast lifecycle of [GameSession].
  *
  * The room builds and initializes its game eagerly, but it starts the event
- * collector only when a caller invokes [ServerRoom.start]. These tests confirm
+ * collector only when a caller invokes [GameSession.start]. These tests confirm
  * both halves of that contract.
  *
  * The room runs its collector on an injected [CoroutineScope]. Each test passes
@@ -28,9 +28,9 @@ import org.junit.Test
  * at the end to stop the collector.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ServerRoomLifecycleTest {
+class GameSessionLifecycleTest {
 
-    private fun buildRoom(connectionManager: ConnectionManager, scope: CoroutineScope): ServerRoom = ServerRoom(
+    private fun buildRoom(connectionManager: ConnectionManager, scope: CoroutineScope): GameSession = GameSession(
         config = RoomConfig(
             roomId = "room-1",
             roomName = "Test Room",
@@ -43,7 +43,7 @@ class ServerRoomLifecycleTest {
     )
 
     /** Seats two players with chips, so a hand can start. */
-    private suspend fun seatTwoPlayers(room: ServerRoom) {
+    private suspend fun seatTwoPlayers(room: GameSession) {
         val seatOne = room.seatPlayer(playerId = "player-1", playerName = "Player 1", seatNumber = 1, buyIn = 100.0)
         val seatTwo = room.seatPlayer(playerId = "player-2", playerName = "Player 2", seatNumber = 2, buyIn = 100.0)
         assertTrue(seatOne.isSuccess, "Seat 1 must succeed")
