@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class RoomManager(
+class Lobby(
     private val connectionManager: ConnectionManager,
     private val persistenceManager: PersistenceManager,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),

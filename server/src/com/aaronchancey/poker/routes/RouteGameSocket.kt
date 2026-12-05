@@ -21,7 +21,7 @@ import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.ensureActive
 
 fun Route.routeGameSocket() {
-    val roomManager by lazy { application.attributes[RoomManagerKey] }
+    val roomManager by lazy { application.attributes[LobbyKey] }
     val connectionManager by lazy { application.attributes[ConnectionManagerKey] }
 
     webSocket("/ws/room/{roomId}") {

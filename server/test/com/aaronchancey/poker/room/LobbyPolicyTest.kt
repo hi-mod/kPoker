@@ -14,25 +14,25 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Guards that [RoomManager.createRoom] enforces [RoomPolicy].
+ * Guards that [Lobby.createRoom] enforces [RoomPolicy].
  *
  * The policy map is tested on its own in RoomPolicyTest. These tests prove the
  * chokepoint consults it, so a disallowed pair cannot build a room from any
  * caller. A disallowed pair must throw before the room reaches the map or disk.
  */
-class RoomManagerPolicyTest {
+class LobbyPolicyTest {
 
     private lateinit var tempDir: File
     private lateinit var persistenceManager: FilePersistenceManager
     private lateinit var connectionManager: ConnectionManager
-    private lateinit var roomManager: RoomManager
+    private lateinit var lobby: Lobby
 
     @Before
     fun setup() {
         tempDir = Files.createTempDirectory("poker-policy-test").toFile()
         persistenceManager = FilePersistenceManager(tempDir)
         connectionManager = mockk(relaxed = true)
-        roomManager = RoomManager(connectionManager, persistenceManager)
+        lobby = Lobby(connectionManager, persistenceManager)
     }
 
     @After
@@ -43,7 +43,7 @@ class RoomManagerPolicyTest {
     @Test
     fun `createRoom rejects no-limit omaha`() {
         assertFailsWith<IllegalArgumentException> {
-            roomManager.createRoom(
+            lobby.createRoom(
                 roomId = "nlo",
                 roomName = "No-Limit Omaha",
                 variant = GameVariant.OMAHA,
@@ -55,7 +55,7 @@ class RoomManagerPolicyTest {
     @Test
     fun `createRoom rejects no-limit omaha hi-lo`() {
         assertFailsWith<IllegalArgumentException> {
-            roomManager.createRoom(
+            lobby.createRoom(
                 roomId = "nlo-hilo",
                 roomName = "No-Limit Omaha Hi-Lo",
                 variant = GameVariant.OMAHA_HI_LO,
@@ -67,7 +67,7 @@ class RoomManagerPolicyTest {
     @Test
     fun `createRoom does not persist a rejected room`() {
         runCatching {
-            roomManager.createRoom(
+            lobby.createRoom(
                 roomId = "nlo",
                 roomName = "No-Limit Omaha",
                 variant = GameVariant.OMAHA,
@@ -75,12 +75,12 @@ class RoomManagerPolicyTest {
             )
         }
 
-        assertEquals(null, roomManager.getRoom("nlo"), "A rejected pair must not register a room.")
+        assertEquals(null, lobby.getRoom("nlo"), "A rejected pair must not register a room.")
     }
 
     @Test
     fun `createRoom allows pot-limit omaha`() {
-        val room = roomManager.createRoom(
+        val room = lobby.createRoom(
             roomId = "plo",
             roomName = "Pot-Limit Omaha",
             variant = GameVariant.OMAHA,
@@ -92,7 +92,7 @@ class RoomManagerPolicyTest {
 
     @Test
     fun `createRoom allows no-limit holdem`() {
-        val room = roomManager.createRoom(
+        val room = lobby.createRoom(
             roomId = "nlh",
             roomName = "No-Limit Hold'em",
             variant = GameVariant.TEXAS_HOLDEM,

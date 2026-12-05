@@ -1,9 +1,9 @@
 package com.aaronchancey.poker
 
 import com.aaronchancey.poker.persistence.FilePersistenceManager
-import com.aaronchancey.poker.room.RoomManager
+import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.routes.ConnectionManagerKey
-import com.aaronchancey.poker.routes.RoomManagerKey
+import com.aaronchancey.poker.routes.LobbyKey
 import com.aaronchancey.poker.shared.message.ClientMessage
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
@@ -31,10 +31,10 @@ class WebSocketTest {
             testApplication {
                 val connectionManager = ConnectionManager()
                 val persistenceManager = FilePersistenceManager(tempDir)
-                val roomManager = RoomManager(connectionManager, persistenceManager)
+                val lobby = Lobby(connectionManager, persistenceManager)
 
                 application {
-                    attributes.put(RoomManagerKey, roomManager)
+                    attributes.put(LobbyKey, lobby)
                     attributes.put(ConnectionManagerKey, connectionManager)
                     module()
                 }
@@ -46,7 +46,7 @@ class WebSocketTest {
                 }
 
                 val roomId = "testRoom"
-                roomManager.createRoom(roomId, "Test Room")
+                lobby.createRoom(roomId, "Test Room")
 
                 val p1Id = "p1"
                 val p2Id = "p2"
@@ -87,7 +87,7 @@ class WebSocketTest {
                 Thread.sleep(1000)
 
                 // 3. Identify who is acting
-                val gameState = roomManager.getRoom(roomId)!!.getGameState()
+                val gameState = lobby.getRoom(roomId)!!.getGameState()
                 val currentActor = gameState.currentActor?.player?.id
 
                 assertTrue(currentActor != null, "Game should have started and have a current actor")

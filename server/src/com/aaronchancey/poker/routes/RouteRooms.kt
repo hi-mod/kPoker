@@ -4,7 +4,7 @@ import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.persistence.FilePersistenceManager
-import com.aaronchancey.poker.room.RoomManager
+import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.room.RoomPolicy
 import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.http.HttpStatusCode
@@ -32,13 +32,13 @@ data class CreateRoomRequest(
 )
 
 fun Route.routeRooms() {
-    val roomManager = application.attributes.getOrNull(RoomManagerKey) ?: run {
+    val roomManager = application.attributes.getOrNull(LobbyKey) ?: run {
         val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
         val persistenceManager = FilePersistenceManager()
-        val manager = RoomManager(connectionManager, persistenceManager)
+        val manager = Lobby(connectionManager, persistenceManager)
         manager.start()
 
-        application.attributes.put(RoomManagerKey, manager)
+        application.attributes.put(LobbyKey, manager)
         application.attributes.put(ConnectionManagerKey, connectionManager)
         manager
     }

@@ -18,19 +18,19 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-class RoomManagerWatcherTest {
+class LobbyWatcherTest {
 
     private lateinit var tempDir: File
     private lateinit var persistenceManager: FilePersistenceManager
     private lateinit var connectionManager: ConnectionManager
-    private lateinit var roomManager: RoomManager
+    private lateinit var lobby: Lobby
 
     @Before
     fun setup() {
         tempDir = Files.createTempDirectory("poker-test").toFile()
         persistenceManager = FilePersistenceManager(tempDir)
         connectionManager = mockk(relaxed = true)
-        roomManager = RoomManager(connectionManager, persistenceManager)
+        lobby = Lobby(connectionManager, persistenceManager)
     }
 
     @After
@@ -43,7 +43,7 @@ class RoomManagerWatcherTest {
         // 1. Create a room
         val roomId = "test-room"
         val roomName = "Original Name"
-        roomManager.createRoom(roomId, roomName)
+        lobby.createRoom(roomId, roomName)
 
         // Mock a connection
         val mockSession = mockk<WebSocketServerSession>(relaxed = true)
@@ -63,10 +63,10 @@ class RoomManagerWatcherTest {
         file.setLastModified(System.currentTimeMillis() + 5000)
 
         // 3. Trigger watcher
-        roomManager.checkFiles()
+        lobby.checkFiles()
 
         // 4. Verify reload
-        val room = roomManager.getRoom(roomId)
+        val room = lobby.getRoom(roomId)
         assertNotNull(room)
         assertEquals(newName, room.getRoomInfo().roomName)
 
@@ -78,7 +78,7 @@ class RoomManagerWatcherTest {
     fun `test file deletion removes room and checks for connections`() = runTest {
         // 1. Create a room
         val roomId = "delete-room"
-        roomManager.createRoom(roomId, "To Delete")
+        lobby.createRoom(roomId, "To Delete")
 
         // Mock a connection
         val mockSession = mockk<WebSocketServerSession>(relaxed = true)
@@ -90,10 +90,10 @@ class RoomManagerWatcherTest {
         assertTrue(file.delete())
 
         // 3. Trigger watcher
-        roomManager.checkFiles()
+        lobby.checkFiles()
 
         // 4. Verify removal
-        assertFalse(roomManager.roomExists(roomId))
+        assertFalse(lobby.roomExists(roomId))
 
         // 5. Verify room manager looked for connections to disconnect them
         verify { connectionManager.getConnections(roomId) }
@@ -137,9 +137,9 @@ class RoomManagerWatcherTest {
         file.writeText(jsonContent)
 
         // 3. Trigger watcher
-        roomManager.checkFiles()
+        lobby.checkFiles()
 
-        val room = roomManager.getRoom(roomId)
+        val room = lobby.getRoom(roomId)
         assertNotNull(room)
         assertEquals("New External Room", room.getRoomInfo().roomName)
     }
