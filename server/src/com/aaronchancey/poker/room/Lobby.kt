@@ -61,6 +61,7 @@ class Lobby(
      */
     fun place(data: RoomStateData): GameSession {
         val room = constructRoom(data)
+        rooms[data.roomId]?.stop()
         rooms[data.roomId] = room
         return room
     }
@@ -72,6 +73,7 @@ class Lobby(
      * file, use [removeRoom].
      */
     fun evict(roomId: String) {
+        rooms[roomId]?.stop()
         rooms.remove(roomId)
     }
 
@@ -164,6 +166,7 @@ class Lobby(
             connectionManager = connectionManager,
             initialGameState = data.gameState,
             limitType = data.limitType,
+            scope = scope,
         )
         configureRoom(room)
         return room
@@ -224,6 +227,7 @@ class Lobby(
             variant = variant,
             limitType = limitType,
             connectionManager = connectionManager,
+            scope = scope,
         )
         configureRoom(room)
         rooms[roomId] = room
@@ -236,7 +240,7 @@ class Lobby(
     fun listRooms(): List<RoomInfo> = rooms.values.map { it.getRoomInfo() }
 
     fun removeRoom(roomId: String) {
-        rooms.remove(roomId)
+        evict(roomId)
         persistenceManager.deleteRoom(roomId)
     }
 

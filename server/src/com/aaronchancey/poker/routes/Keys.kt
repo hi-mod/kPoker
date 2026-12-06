@@ -4,5 +4,5 @@ import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.util.AttributeKey
 
-val LobbyKey = AttributeKey<Lobby>("RoomManager")
+val LobbyKey = AttributeKey<Lobby>("Lobby")
 val ConnectionManagerKey = AttributeKey<ConnectionManager>("ConnectionManager")

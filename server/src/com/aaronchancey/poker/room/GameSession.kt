@@ -24,6 +24,7 @@ import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +92,7 @@ class GameSession(
         limitType: LimitType,
         connectionManager: ConnectionManager,
         initialGameState: GameState? = null,
+        scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     ) : this(
         config = RoomConfig(
             roomId = roomId,
@@ -107,72 +109,8 @@ class GameSession(
         ),
         connectionManager = connectionManager,
         initialGameState = initialGameState,
+        scope = scope,
     )
-
-    private fun createRakeCalculator(): RakeCalculator? = if (config.rakePercent > 0.0) {
-        PercentageRakeCalculator(config.rakePercent, config.rakeCap, config.minDenomination)
-    } else {
-        null
-    }
-
-    private fun createGame() = gameFor(
-        variant = config.variant,
-        limitType = config.limitType,
-        smallBlind = config.smallBlind,
-        bigBlind = config.bigBlind,
-        ante = config.ante,
-        minDenomination = config.minDenomination,
-        rakeCalculator = createRakeCalculator(),
-        maxRaises = config.maxRaises,
-    )
-
-    private val gameEvents by lazy {
-        callbackFlow {
-            val listener: (GameEvent) -> Unit = { event ->
-                trySend(
-                    EventBroadcast(
-                        event = event,
-                        state = game.currentState,
-                        actionRequest = game.getActionRequest(),
-                        showdownRequest = game.getShowdownRequest(),
-                    ),
-                )
-            }
-            game.addEventListener(listener)
-            awaitClose { game.removeEventListener(listener) }
-        }.buffer(Channel.UNLIMITED)
-    }
-
-    private val listenerJob: Job by lazy {
-        scope.launch {
-            gameEvents.collect { broadcastEvent ->
-                connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(broadcastEvent.event))
-                broadcastVisibleGameState()
-
-                when (broadcastEvent.event) {
-                    is GameEvent.TurnChanged -> {
-                        // In showdown phase, send ShowdownRequired. If not, send ActionRequired.
-                        if (broadcastEvent.state.phase == GamePhase.SHOWDOWN) {
-                            broadcastEvent.showdownRequest?.let { showdownRequest ->
-                                connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
-                            }
-                        } else {
-                            broadcastEvent.actionRequest?.let { actionRequest ->
-                                connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ActionRequired(actionRequest))
-                            }
-                        }
-                    }
-
-                    is GameEvent.HandComplete -> {
-                        delay(5.seconds)
-                        startHandIfReady()
-                    }
-
-                    else -> Unit
-                }
-            }
-        }
-    }
 
     /**
      * Starts event broadcasting. Call this one time after construction.
@@ -180,6 +118,10 @@ class GameSession(
      */
     fun start() {
         listenerJob
+    }
+
+    fun stop() {
+        listenerJob.cancel()
     }
 
     // === Spectator Management ===
@@ -398,4 +340,75 @@ class GameSession(
         minDenomination = config.minDenomination,
         limitType = config.limitType,
     )
+
+    private fun createRakeCalculator(): RakeCalculator? = if (config.rakePercent > 0.0) {
+        PercentageRakeCalculator(config.rakePercent, config.rakeCap, config.minDenomination)
+    } else {
+        null
+    }
+
+    private fun createGame() = gameFor(
+        variant = config.variant,
+        limitType = config.limitType,
+        smallBlind = config.smallBlind,
+        bigBlind = config.bigBlind,
+        ante = config.ante,
+        minDenomination = config.minDenomination,
+        rakeCalculator = createRakeCalculator(),
+        maxRaises = config.maxRaises,
+    )
+
+    private val gameEvents by lazy {
+        callbackFlow {
+            val listener: (GameEvent) -> Unit = { event ->
+                trySend(
+                    EventBroadcast(
+                        event = event,
+                        state = game.currentState,
+                        actionRequest = game.getActionRequest(),
+                        showdownRequest = game.getShowdownRequest(),
+                    ),
+                )
+            }
+            game.addEventListener(listener)
+            awaitClose { game.removeEventListener(listener) }
+        }.buffer(Channel.UNLIMITED)
+    }
+
+    private val listenerJob: Job by lazy {
+        scope.launch {
+            gameEvents.collect { broadcastEvent ->
+                try {
+                    connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(broadcastEvent.event))
+                    broadcastVisibleGameState()
+
+                    when (broadcastEvent.event) {
+                        is GameEvent.TurnChanged -> {
+                            // In showdown phase, send ShowdownRequired. If not, send ActionRequired.
+                            if (broadcastEvent.state.phase == GamePhase.SHOWDOWN) {
+                                broadcastEvent.showdownRequest?.let { showdownRequest ->
+                                    connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
+                                }
+                            } else {
+                                broadcastEvent.actionRequest?.let { actionRequest ->
+                                    connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ActionRequired(actionRequest))
+                                }
+                            }
+                        }
+
+                        is GameEvent.HandComplete -> {
+                            delay(5.seconds)
+                            startHandIfReady()
+                        }
+
+                        else -> Unit
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
 }

@@ -34,7 +34,7 @@ data class CreateRoomRequest(
 )
 
 fun Route.routeRooms() {
-    val roomManager = application.attributes.getOrNull(LobbyKey) ?: run {
+    val lobby = application.attributes.getOrNull(LobbyKey) ?: run {
         val persistenceManager = FilePersistenceManager()
         val roomFileWatcher = RoomFileWatcher(persistenceManager)
         val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
@@ -55,12 +55,9 @@ fun Route.routeRooms() {
         lobby
     }
 
-    // Hook into shutdown to save rooms
-    application.monitor.subscribe(ApplicationStopping) { roomManager.saveAllRooms() }
-
     route("/rooms") {
         get {
-            val rooms = roomManager.listRooms().sortedBy { it.roomName }
+            val rooms = lobby.listRooms().sortedBy { it.roomName }
             call.respond(rooms)
         }
 
@@ -74,7 +71,7 @@ fun Route.routeRooms() {
 
             val roomId = Uuid.random().toString().take(8)
 
-            val room = roomManager.createRoom(
+            val room = lobby.createRoom(
                 roomId = roomId,
                 roomName = request.roomName,
                 maxPlayers = request.maxPlayers,
@@ -93,7 +90,7 @@ fun Route.routeRooms() {
             val roomId = call.parameters["roomId"]
                 ?: return@get call.respond(HttpStatusCode.BadRequest, "Missing roomId")
 
-            val room = roomManager.getRoom(roomId)
+            val room = lobby.getRoom(roomId)
                 ?: return@get call.respond(HttpStatusCode.NotFound, "Room not found")
 
             call.respond(room.getRoomInfo())
