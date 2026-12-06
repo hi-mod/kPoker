@@ -1,0 +1,19 @@
+package com.aaronchancey.poker.di
+
+import com.aaronchancey.poker.persistence.FilePersistenceManager
+import com.aaronchancey.poker.persistence.PersistenceManager
+import com.aaronchancey.poker.room.Lobby
+import com.aaronchancey.poker.room.RoomFileSync
+import com.aaronchancey.poker.room.RoomFileWatcher
+import com.aaronchancey.poker.ws.ConnectionManager
+import org.koin.dsl.bind
+import org.koin.dsl.module
+import org.koin.plugin.module.dsl.single
+
+val serverModule = module {
+    single<FilePersistenceManager>() bind PersistenceManager::class
+    single<RoomFileWatcher>()
+    single<ConnectionManager>()
+    single<Lobby>()
+    single<RoomFileSync>()
+}

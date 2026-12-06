@@ -3,12 +3,9 @@ package com.aaronchancey.poker.routes
 import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
-import com.aaronchancey.poker.persistence.FilePersistenceManager
 import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.room.RoomFileSync
-import com.aaronchancey.poker.room.RoomFileWatcher
 import com.aaronchancey.poker.room.RoomPolicy
-import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.request.receive
@@ -20,6 +17,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
+import org.koin.ktor.ext.inject
 
 @Serializable
 data class CreateRoomRequest(
@@ -34,25 +32,16 @@ data class CreateRoomRequest(
 )
 
 fun Route.routeRooms() {
-    val lobby = application.attributes.getOrNull(LobbyKey) ?: run {
-        val persistenceManager = FilePersistenceManager()
-        val roomFileWatcher = RoomFileWatcher(persistenceManager)
-        val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
-        val lobby = Lobby(connectionManager, persistenceManager, roomFileWatcher)
-        val roomFileSync = RoomFileSync(roomFileWatcher, lobby, connectionManager, persistenceManager)
-        lobby.start()
-        roomFileSync.start()
+    val lobby by inject<Lobby>()
+    val roomFileSync by inject<RoomFileSync>()
+    lobby.start()
+    roomFileSync.start()
 
-        // Hook into shutdown to save rooms
-        application.monitor.subscribe(ApplicationStopping) {
-            lobby.saveAllRooms()
-            lobby.stop()
-            roomFileSync.stop()
-        }
-
-        application.attributes.put(LobbyKey, lobby)
-        application.attributes.put(ConnectionManagerKey, connectionManager)
-        lobby
+    // Hook into shutdown to save rooms
+    application.monitor.subscribe(ApplicationStopping) {
+        lobby.saveAllRooms()
+        lobby.stop()
+        roomFileSync.stop()
     }
 
     route("/rooms") {

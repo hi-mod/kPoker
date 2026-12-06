@@ -3,6 +3,10 @@ product: jvm/app
 dependencies:
   - //core
   - //kPoker
+  - bom: $libs.koin.bom
+  - $libs.koin.core
+  - $libs.koin.ktor
+  - $libs.koin.logger.slf4j
   - $ktor.server.core
   - $ktor.server.netty
   - $ktor.server.cors
@@ -21,8 +25,11 @@ settings:
   ktor: enabled
   junit: junit-4
   kotlin:
-    serialization: enabled
+    compilerPlugins: 
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler
     freeCompilerArgs:
       - -Xexplicit-backing-fields
+    serialization: enabled
   jvm:
     mainClass: com.aaronchancey.poker.ApplicationKt

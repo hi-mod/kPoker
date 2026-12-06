@@ -52,7 +52,7 @@ class GameSession(
     val config: RoomConfig,
     private val connectionManager: ConnectionManager,
     private val visibilityService: VisibilityService = StandardVisibility(),
-    val initialGameState: GameState? = null,
+    private val initialGameState: GameState? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) {
     private val mutex = Mutex()
