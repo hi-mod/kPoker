@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Full-stack Kotlin Multiplatform poker application targeting Android, iOS, Web (JS/Wasm), Desktop (JVM), and Server. Uses **Compose Multiplatform** for shared UI and **Ktor** for backend server with WebSocket support for real-time multiplayer.
+Full-stack Kotlin Multiplatform poker application targeting Android, iOS, Web (Wasm), Desktop (JVM), and Server. Uses **Compose Multiplatform** for shared UI and **Ktor** for backend server with WebSocket support for real-time multiplayer.
 
 ## Provably Fair Deck (Future Goal)
 
@@ -36,45 +36,45 @@ The system will use **Mental Poker** protocols (e.g., SRA or similar commutative
 
 ```bash
 # Build all
-./gradlew build
+./kotlin build
 
 # Run desktop client
-./gradlew :composeApp:run
+./kotlin run -m desktopApp
 
 # Run server (port 8080)
-./gradlew :server:run
+./kotlin run -m server
 
-# Run web client (Wasm - recommended)
-./gradlew :composeApp:wasmJsBrowserDevelopmentRun
+# Run web client (Wasm)
+./kotlin run -m webApp
 
-# Run web client (JS - legacy browser support)
-./gradlew :composeApp:jsBrowserDevelopmentRun
+# Run Android on a connected device or emulator
+./kotlin run -m androidApp
 
-# Build Android APK
-./gradlew :composeApp:assembleDebug
+# Package the Android app bundle
+./kotlin package -m androidApp -f aab
 
-# iOS: Open iosApp/iosApp.xcodeproj in Xcode
+# iOS: Open app/iosApp/module.xcodeproj in Xcode
 ```
 
 ## Testing
 
 ```bash
 # Run all tests
-./gradlew test
+./kotlin test
 
 # Run module-specific tests
-./gradlew :kPoker:test
-./gradlew :server:test
+./kotlin test -m kPoker
+./kotlin test -m server
 
 # Run specific test class
-./gradlew :kPoker:test --tests "com.aaronchancey.poker.kpoker.HandEvaluatorTest"
+./kotlin test --include-classes "com.aaronchancey.poker.kpoker.HandEvaluatorTest"
 ```
 
 **Card notation in tests:** Use shorthand like `"As"` (Ace of Spades), `"Kh"` (King of Hearts), `"10d"` (Ten of Diamonds) via `Card.fromString()`. Valid suits: `s, h, d, c`.
 
 ## Architecture
 
-Four Gradle modules with strict separation of concerns:
+Eight Kotlin Toolchain modules with strict separation of concerns:
 
 ### kPoker (`/kPoker`)
 Core poker engine - **pure Kotlin Multiplatform with NO UI dependencies**.
@@ -93,13 +93,13 @@ Design patterns:
 - **Event-driven:** `GameEvent` emissions for state changes
 - **Strategy pattern:** `PokerVariant` interface for pluggable game rules
 
-### composeApp (`/composeApp`)
-UI layer using Compose Multiplatform. Platform entry points in `androidMain/`, `iosMain/`, `jvmMain/`, `wasmJsMain/`.
+### app/shared (`/app/shared`, module `shared`)
+UI layer using Compose Multiplatform. The per-platform app modules supply the entry points: `androidApp`, `desktopApp`, `iosApp`, `webApp`.
 
 Key directories:
 - `network/` - Ktor client, WebSocket client, repository pattern
-- `presentation/game/` - Game UI, ViewModel, intents, effects
-- `presentation/room/` - Room selection UI
+- `presentation/room/` - Game UI, ViewModel, intents, effects
+- `presentation/lobby/` - Room selection UI
 
 ### server (`/server`)
 Ktor server (Netty) with WebSocket support.
@@ -110,8 +110,8 @@ Key directories:
 - `routes/` - REST and WebSocket endpoints
 - `persistence/` - Game state persistence for crash recovery
 
-### shared (`/shared`)
-Cross-cutting utilities and message models (`ClientMessage`, `ServerMessage`) shared between client and server.
+### core (`/core`)
+Message models (`ClientMessage`, `ServerMessage`) shared between client and server. It depends on `kPoker`.
 
 ## Development Conventions
 
@@ -119,9 +119,9 @@ Cross-cutting utilities and message models (`ClientMessage`, `ServerMessage`) sh
 
 2. **State visibility:** Use `Room.getVisibleGameState(playerId)` to filter sensitive info (e.g., hide opponents' hole cards) before sending to clients.
 
-3. **Dependencies:** All managed in `gradle/libs.versions.toml`. Add new deps there first, then reference in `build.gradle.kts`.
+3. **Dependencies:** All managed in the root `libs.versions.toml`. Add new deps there first, then reference them in the module's `module.yaml`.
 
-4. **Testing:** Write unit tests for game logic in `kPoker/src/commonTest`. Use `kotlin.test` assertions.
+4. **Testing:** Write unit tests for game logic in `kPoker/test`. Use `kotlin.test` assertions.
 
 ## Deployment
 

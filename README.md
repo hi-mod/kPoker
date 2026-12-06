@@ -26,7 +26,7 @@ A full-stack, real-time multiplayer poker application built with **Kotlin Multip
 ### Run the Server
 
 ```bash
-./gradlew :server:run
+./kotlin run -m server
 ```
 
 The server starts on port 8080 (configurable via `PORT` env var).
@@ -35,30 +35,32 @@ The server starts on port 8080 (configurable via `PORT` env var).
 
 ```bash
 # Desktop (JVM)
-./gradlew :composeApp:run
+./kotlin run -m desktopApp
 
-# Web (Wasm — recommended)
-./gradlew :composeApp:wasmJsBrowserDevelopmentRun
+# Web (Wasm)
+./kotlin run -m webApp
 
-# Web (JS — legacy browser support)
-./gradlew :composeApp:jsBrowserDevelopmentRun
+# Android on a connected device or emulator
+./kotlin run -m androidApp
 
-# Android APK
-./gradlew :composeApp:assembleDebug
-
-# iOS — open iosApp/iosApp.xcodeproj in Xcode
+# iOS: open app/iosApp/module.xcodeproj in Xcode
 ```
 
 ## Architecture
 
-Four Gradle modules with strict separation of concerns:
+Eight Kotlin Toolchain modules with strict separation of concerns:
 
 ```
 poker/
 ├── kPoker/       # Pure Kotlin poker engine (no UI deps)
-├── shared/       # Client ↔ Server message protocol
+├── core/         # Client ↔ Server message protocol
 ├── server/       # Ktor WebSocket server
-└── composeApp/   # Compose Multiplatform UI
+└── app/
+    ├── shared/      # Compose Multiplatform UI and client networking
+    ├── androidApp/  # Android entry point
+    ├── desktopApp/  # Desktop (JVM) entry point
+    ├── iosApp/      # iOS entry point (Xcode project)
+    └── webApp/      # Web (Wasm) entry point
 ```
 
 ### kPoker
@@ -70,31 +72,31 @@ The core engine — pure Kotlin Multiplatform with zero UI dependencies. Handles
 - **Strategy pattern** — `PokerVariant` interface for pluggable game rules
 - **4 hand evaluators** — Standard, Omaha, Lo, and Omaha Hi-Lo
 
-### shared
+### core
 
-Defines `ClientMessage` and `ServerMessage` sealed classes — the WebSocket protocol contract between client and server. Serialized with `kotlinx.serialization`.
+Defines `ClientMessage` and `ServerMessage` sealed classes: the WebSocket protocol contract between client and server. It uses `kotlinx.serialization`.
 
 ### server
 
 Ktor server (Netty) managing rooms, player connections, and game lifecycle. Uses `Mutex` for thread-safe room operations and broadcasts state updates via `ConnectionManager`. Persists game state to `/data/rooms/` for crash recovery.
 
-### composeApp
+### app/shared
 
-Shared UI layer using Compose Multiplatform with platform-specific entry points. Follows **MVI** (Model-View-Intent) architecture with `ViewModel`, `Intent`, and `UiState` patterns. Connects to the server via Ktor WebSocket client.
+Shared UI layer using Compose Multiplatform. The per-platform app modules (`androidApp`, `desktopApp`, `iosApp`, `webApp`) supply thin entry points. It follows the **MVI** (Model-View-Intent) architecture with `ViewModel`, `Intent`, and `UiState` patterns. It connects to the server through the Ktor WebSocket client.
 
-**Platform targets:** Android, iOS (arm64 + simulator), Desktop (JVM), Web (Wasm), Web (JS)
+**Platform targets:** Android, iOS (arm64 + simulator), Desktop (JVM), Web (Wasm)
 
 ## Testing
 
 ```bash
 # All tests
-./gradlew test
+./kotlin test
 
 # Engine tests only
-./gradlew :kPoker:test
+./kotlin test -m kPoker
 
 # Specific test class
-./gradlew :kPoker:test --tests "com.aaronchancey.poker.kpoker.HandEvaluatorTest"
+./kotlin test --include-classes "com.aaronchancey.poker.kpoker.HandEvaluatorTest"
 ```
 
 ## Deployment
@@ -122,7 +124,7 @@ The Docker image bundles both the Ktor server JAR and the Wasm/JS frontend stati
 | Networking | Ktor WebSockets + kotlinx.serialization |
 | DI | Koin 4.2 |
 | Navigation | Jetpack Navigation3 (Multiplatform) |
-| Build | Gradle (Kotlin DSL) + Shadow plugin |
+| Build | Kotlin Toolchain (`module.yaml`) |
 | Deploy | Docker → Google Cloud Run |
 
 ## License

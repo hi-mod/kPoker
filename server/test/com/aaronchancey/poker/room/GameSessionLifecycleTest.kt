@@ -4,12 +4,15 @@ import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -41,6 +44,34 @@ class GameSessionLifecycleTest {
         connectionManager = connectionManager,
         scope = scope,
     )
+
+    /**
+     * Plays one hand start on a fresh room and returns the broadcast count.
+     *
+     * The helper calls [GameSession.start] [startCalls] times, seats two
+     * players, and starts one hand. It counts each [ConnectionManager.broadcast]
+     * call through a stub on a relaxed mock.
+     *
+     * @param startCalls the number of [GameSession.start] calls before the hand.
+     * @return the number of [ConnectionManager.broadcast] calls the hand made.
+     */
+    private suspend fun TestScope.countBroadcastsForOneHand(startCalls: Int): Int {
+        val roomScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val connectionManager = mockk<ConnectionManager>(relaxed = true)
+        var broadcastCount = 0
+        coEvery { connectionManager.broadcast(any(), any()) } answers { broadcastCount++ }
+        val room = buildRoom(connectionManager, roomScope)
+
+        repeat(startCalls) { room.start() }
+
+        seatTwoPlayers(room)
+        val started = room.startHandIfReady()
+        assertTrue(started, "Hand must start with two seated players")
+        advanceUntilIdle()
+
+        roomScope.cancel()
+        return broadcastCount
+    }
 
     /** Seats two players with chips, so a hand can start. */
     private suspend fun seatTwoPlayers(room: GameSession) {
@@ -88,22 +119,16 @@ class GameSessionLifecycleTest {
 
     @Test
     fun `start is idempotent`() = runTest {
-        val roomScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
-        val connectionManager = mockk<ConnectionManager>(relaxed = true)
-        val room = buildRoom(connectionManager, roomScope)
+        // One start() run sets the baseline broadcast count for a single collector.
+        val singleStartBroadcasts = countBroadcastsForOneHand(startCalls = 1)
+        // Three start() calls must register only one collector, so the count stays the same.
+        val threeStartBroadcasts = countBroadcastsForOneHand(startCalls = 3)
 
-        // Many calls must not fail and must start only one collector.
-        room.start()
-        room.start()
-        room.start()
-
-        seatTwoPlayers(room)
-        val started = room.startHandIfReady()
-        assertTrue(started, "Hand must start with two seated players")
-        advanceUntilIdle()
-
-        coVerify(atLeast = 1) { connectionManager.broadcast(any(), any()) }
-
-        roomScope.cancel()
+        assertTrue(singleStartBroadcasts > 0, "A single start must broadcast the hand events")
+        assertEquals(
+            expected = singleStartBroadcasts,
+            actual = threeStartBroadcasts,
+            message = "Repeated start() must not add collectors or duplicate broadcasts",
+        )
     }
 }
