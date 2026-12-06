@@ -32,7 +32,7 @@ class LobbyPolicyTest {
         tempDir = Files.createTempDirectory("poker-policy-test").toFile()
         persistenceManager = FilePersistenceManager(tempDir)
         connectionManager = mockk(relaxed = true)
-        lobby = Lobby(connectionManager, persistenceManager)
+        lobby = Lobby(connectionManager, persistenceManager, RoomFileWatcher(persistenceManager))
     }
 
     @After

@@ -8,7 +8,7 @@ interface PersistenceManager {
     fun loadRooms(): List<RoomStateData>
     fun loadRoom(roomId: String): RoomStateData?
     fun deleteRoom(roomId: String)
-    fun getRoomFile(roomId: String): File
+    fun getRoomFile(roomId: String): File?
     fun getAllRoomFiles(): List<File>
 }
 
@@ -29,7 +29,7 @@ class FilePersistenceManager(
     }
 
     override fun saveRoom(roomData: RoomStateData) {
-        val file = getRoomFile(roomData.roomId)
+        val file = getFile(roomData.roomId)
         val content = json.encodeToString(RoomStateData.serializer(), roomData)
         file.writeText(content)
     }
@@ -49,9 +49,7 @@ class FilePersistenceManager(
             }
     }
 
-    override fun loadRoom(roomId: String): RoomStateData? {
-        val file = getRoomFile(roomId)
-        if (!file.exists()) return null
+    override fun loadRoom(roomId: String): RoomStateData? = getRoomFile(roomId)?.let { file ->
         return try {
             val content = file.readText()
             json.decodeFromString(RoomStateData.serializer(), content)
@@ -62,13 +60,16 @@ class FilePersistenceManager(
     }
 
     override fun deleteRoom(roomId: String) {
-        val file = getRoomFile(roomId)
-        if (file.exists()) {
-            file.delete()
+        getRoomFile(roomId)?.let { file ->
+            if (file.exists()) {
+                file.delete()
+            }
         }
     }
 
-    override fun getRoomFile(roomId: String): File = File(rootDir, "$roomId.json")
+    override fun getRoomFile(roomId: String): File? = getFile(roomId).takeIf { it.exists() }
+
+    private fun getFile(roomId: String) = File(rootDir, "$roomId.json")
 
     override fun getAllRoomFiles(): List<File> {
         if (!rootDir.exists()) return emptyList()

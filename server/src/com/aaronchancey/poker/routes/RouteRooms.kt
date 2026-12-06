@@ -5,6 +5,8 @@ import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.persistence.FilePersistenceManager
 import com.aaronchancey.poker.room.Lobby
+import com.aaronchancey.poker.room.RoomFileSync
+import com.aaronchancey.poker.room.RoomFileWatcher
 import com.aaronchancey.poker.room.RoomPolicy
 import com.aaronchancey.poker.ws.ConnectionManager
 import io.ktor.http.HttpStatusCode
@@ -33,20 +35,28 @@ data class CreateRoomRequest(
 
 fun Route.routeRooms() {
     val roomManager = application.attributes.getOrNull(LobbyKey) ?: run {
-        val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
         val persistenceManager = FilePersistenceManager()
-        val manager = Lobby(connectionManager, persistenceManager)
-        manager.start()
+        val roomFileWatcher = RoomFileWatcher(persistenceManager)
+        val connectionManager = application.attributes.getOrNull(ConnectionManagerKey) ?: ConnectionManager()
+        val lobby = Lobby(connectionManager, persistenceManager, roomFileWatcher)
+        val roomFileSync = RoomFileSync(roomFileWatcher, lobby, connectionManager, persistenceManager)
+        lobby.start()
+        roomFileSync.start()
 
-        application.attributes.put(LobbyKey, manager)
+        // Hook into shutdown to save rooms
+        application.monitor.subscribe(ApplicationStopping) {
+            lobby.saveAllRooms()
+            lobby.stop()
+            roomFileSync.stop()
+        }
+
+        application.attributes.put(LobbyKey, lobby)
         application.attributes.put(ConnectionManagerKey, connectionManager)
-        manager
+        lobby
     }
 
     // Hook into shutdown to save rooms
-    application.monitor.subscribe(ApplicationStopping) {
-        roomManager.saveAllRooms()
-    }
+    application.monitor.subscribe(ApplicationStopping) { roomManager.saveAllRooms() }
 
     route("/rooms") {
         get {

@@ -2,6 +2,7 @@ package com.aaronchancey.poker
 
 import com.aaronchancey.poker.persistence.FilePersistenceManager
 import com.aaronchancey.poker.room.Lobby
+import com.aaronchancey.poker.room.RoomFileWatcher
 import com.aaronchancey.poker.routes.ConnectionManagerKey
 import com.aaronchancey.poker.routes.LobbyKey
 import com.aaronchancey.poker.shared.message.ClientMessage
@@ -18,6 +19,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 class WebSocketTest {
@@ -31,7 +34,7 @@ class WebSocketTest {
             testApplication {
                 val connectionManager = ConnectionManager()
                 val persistenceManager = FilePersistenceManager(tempDir)
-                val lobby = Lobby(connectionManager, persistenceManager)
+                val lobby = Lobby(connectionManager, persistenceManager, RoomFileWatcher(persistenceManager))
 
                 application {
                     attributes.put(LobbyKey, lobby)
@@ -84,7 +87,9 @@ class WebSocketTest {
                 }
 
                 // Wait a bit for game start logic (coroutines) to propagate
-                Thread.sleep(1000)
+                withContext(Dispatchers.IO) {
+                    Thread.sleep(1000)
+                }
 
                 // 3. Identify who is acting
                 val gameState = lobby.getRoom(roomId)!!.getGameState()

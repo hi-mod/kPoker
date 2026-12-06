@@ -22,5 +22,7 @@ settings:
   junit: junit-4
   kotlin:
     serialization: enabled
+    freeCompilerArgs:
+      - -Xexplicit-backing-fields
   jvm:
     mainClass: com.aaronchancey.poker.ApplicationKt

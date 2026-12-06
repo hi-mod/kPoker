@@ -8,18 +8,15 @@ import com.aaronchancey.poker.persistence.PersistenceManager
 import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.ws.ConnectionManager
-import io.ktor.websocket.CloseReason
-import io.ktor.websocket.close
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -30,26 +27,52 @@ import kotlinx.coroutines.sync.withLock
 class Lobby(
     private val connectionManager: ConnectionManager,
     private val persistenceManager: PersistenceManager,
+    private val roomFileWatcher: RoomFileWatcher,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     private val rooms = ConcurrentHashMap<String, GameSession>()
-    private val roomFileTimestamps = ConcurrentHashMap<String, Long>()
 
     private val managementMutex = Mutex()
     private val started = AtomicBoolean(false)
 
     /**
-     * Restores saved rooms, then starts the room monitor and the file watcher.
+     * Restores saved rooms, then starts the room monitor.
      *
      * Call this one time after construction. Later calls do nothing. The monitor
-     * and the watcher run on the injected [scope], so a test can supply a scope
-     * it controls, or skip [start] to keep the manager inert.
+     * runs on the injected [scope], so a test can supply a scope it controls, or
+     * skip [start] to keep the lobby inert. [RoomFileSync] starts the file
+     * watcher, not this class.
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         restoreRooms()
         startRoomMonitor()
-        startFileWatcher()
+    }
+
+    fun stop() {
+        scope.cancel()
+    }
+
+    /**
+     * Constructs a room from saved [data] and puts it in the live set.
+     *
+     * Replaces a room that has the same id. Does not disconnect players. If a
+     * reload must drop the old connections, the caller disconnects them first.
+     */
+    fun place(data: RoomStateData): GameSession {
+        val room = constructRoom(data)
+        rooms[data.roomId] = room
+        return room
+    }
+
+    /**
+     * Removes a room from the live set but keeps its file.
+     *
+     * Use this when the file is already gone from disk. To delete a room and its
+     * file, use [removeRoom].
+     */
+    fun evict(roomId: String) {
+        rooms.remove(roomId)
     }
 
     private fun startRoomMonitor() {
@@ -147,104 +170,17 @@ class Lobby(
     }
 
     private fun restoreRooms() {
-        val loadedRooms = persistenceManager.loadRooms()
-        loadedRooms.forEach { data ->
-            val room = constructRoom(data)
-            rooms[data.roomId] = room
-
-            // Initialize timestamp
-            val file = persistenceManager.getRoomFile(data.roomId)
-            if (file.exists()) {
-                roomFileTimestamps[data.roomId] = file.lastModified()
-            }
+        persistenceManager.loadRooms().forEach { data ->
+            place(data)
+            markSaved(data.roomId)
         }
         println("Restored ${rooms.size} rooms.")
     }
 
-    private fun startFileWatcher() {
-        scope.launch {
-            while (isActive) {
-                try {
-                    checkFiles()
-                } catch (e: Exception) {
-                    if (e is CancellationException) {
-                        ensureActive()
-                    }
-                    println("Error in file watcher: ${e.message}")
-                    e.printStackTrace()
-                }
-                delay(5000.milliseconds) // Check every 5 seconds
-            }
+    private fun markSaved(roomId: String) {
+        persistenceManager.getRoomFile(roomId)?.let { file ->
+            roomFileWatcher.markSaved(roomId, file.lastModified())
         }
-    }
-
-    internal suspend fun checkFiles() {
-        val files = persistenceManager.getAllRoomFiles()
-        val fileRoomIds = files.map { it.nameWithoutExtension }.toSet()
-
-        // 1. Check for new or modified files
-        files.forEach { file ->
-            val roomId = file.nameWithoutExtension
-            val lastMod = file.lastModified()
-            val knownTimestamp = roomFileTimestamps[roomId]
-
-            if (!rooms.containsKey(roomId)) {
-                // New room found
-                println("Found new room file: $roomId")
-                loadRoomFromFile(roomId)
-                roomFileTimestamps[roomId] = lastMod
-            } else if (knownTimestamp != null && lastMod > knownTimestamp) {
-                // Modified file found
-                println("Detected external modification for room: $roomId")
-                loadRoomFromFile(roomId) // This will overwrite current room state and disconnect players
-                roomFileTimestamps[roomId] = lastMod
-            } else if (knownTimestamp == null) {
-                // Existing room but first time we see timestamp (shouldn't happen often if restoreRooms works)
-                roomFileTimestamps[roomId] = lastMod
-            }
-        }
-
-        // 2. Check for deleted files
-        // We iterate over a copy of keys to avoid concurrent modification issues
-        rooms.keys.toList().forEach { roomId ->
-            if (!fileRoomIds.contains(roomId)) {
-                println("Room file deleted for: $roomId. Removing room.")
-
-                // Disconnect players
-                val connections = connectionManager.getConnections(roomId)
-                connections.forEach {
-                    try {
-                        it.session.close(CloseReason(CloseReason.Codes.GOING_AWAY, "Room deleted"))
-                    } catch (_: Exception) {
-                        currentCoroutineContext().ensureActive()
-                        // Ignore
-                    }
-                }
-
-                rooms.remove(roomId)
-                roomFileTimestamps.remove(roomId)
-            }
-        }
-    }
-
-    private suspend fun loadRoomFromFile(roomId: String) {
-        val data = persistenceManager.loadRoom(roomId) ?: return
-
-        // Notify/Disconnect existing players if any
-        if (rooms.containsKey(roomId)) {
-            val connections = connectionManager.getConnections(roomId)
-            connections.forEach {
-                try {
-                    it.session.close(CloseReason(CloseReason.Codes.SERVICE_RESTART, "Room reloaded"))
-                } catch (_: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    // Ignore
-                }
-            }
-        }
-
-        val newRoom = constructRoom(data)
-        rooms[roomId] = newRoom
     }
 
     fun saveAllRooms() {
@@ -257,11 +193,7 @@ class Lobby(
         val room = rooms[roomId] ?: return
         persistenceManager.saveRoom(room.getRoomStateData())
 
-        // Update timestamp so we don't reload our own save
-        val file = persistenceManager.getRoomFile(roomId)
-        if (file.exists()) {
-            roomFileTimestamps[roomId] = file.lastModified()
-        }
+        markSaved(roomId)
     }
 
     fun createRoom(
@@ -306,7 +238,6 @@ class Lobby(
     fun removeRoom(roomId: String) {
         rooms.remove(roomId)
         persistenceManager.deleteRoom(roomId)
-        roomFileTimestamps.remove(roomId)
     }
 
     fun roomExists(roomId: String): Boolean = rooms.containsKey(roomId)

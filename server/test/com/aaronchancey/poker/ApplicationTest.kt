@@ -2,6 +2,7 @@ package com.aaronchancey.poker
 
 import com.aaronchancey.poker.persistence.FilePersistenceManager
 import com.aaronchancey.poker.room.Lobby
+import com.aaronchancey.poker.room.RoomFileWatcher
 import com.aaronchancey.poker.routes.ConnectionManagerKey
 import com.aaronchancey.poker.routes.LobbyKey
 import com.aaronchancey.poker.ws.ConnectionManager
@@ -12,6 +13,8 @@ import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class ApplicationTest {
 
@@ -24,9 +27,12 @@ class ApplicationTest {
      */
     @Test
     fun testRoomsList() = testApplication {
-        val tempDir = Files.createTempDirectory("poker-app-test").toFile()
+        val tempDir = withContext(Dispatchers.IO) {
+            Files.createTempDirectory("poker-app-test")
+        }.toFile()
         val connectionManager = ConnectionManager()
-        val lobby = Lobby(connectionManager, FilePersistenceManager(tempDir))
+        val persistenceManager = FilePersistenceManager(tempDir)
+        val lobby = Lobby(connectionManager, persistenceManager, RoomFileWatcher(persistenceManager))
 
         application {
             attributes.put(ConnectionManagerKey, connectionManager)
