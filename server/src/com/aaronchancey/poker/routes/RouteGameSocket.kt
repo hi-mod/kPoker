@@ -2,6 +2,7 @@ package com.aaronchancey.poker.routes
 
 import com.aaronchancey.poker.kpoker.events.GameEvent
 import com.aaronchancey.poker.room.GameSession
+import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.shared.message.ClientMessage
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
@@ -19,16 +20,17 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.ensureActive
+import org.koin.ktor.ext.inject
 
 fun Route.routeGameSocket() {
-    val roomManager by lazy { application.attributes[LobbyKey] }
-    val connectionManager by lazy { application.attributes[ConnectionManagerKey] }
+    val lobby by inject<Lobby>()
+    val connectionManager by inject<ConnectionManager>()
 
     webSocket("/ws/room/{roomId}") {
         val roomId = call.parameters["roomId"]
             ?: return@webSocket close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Missing roomId"))
 
-        val room = roomManager.getRoom(roomId)
+        val room = lobby.getRoom(roomId)
         if (room == null) {
             application.log.warn("[GameSocket] Room not found: roomId=$roomId")
             return@webSocket close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Room not found"))
@@ -156,17 +158,17 @@ private suspend fun handleClientMessage(
                 return
             }
 
-            val result = room.seatPlayer(playerId, playerName, message.seatNumber, message.buyIn)
-            result.fold(
-                onSuccess = {
-                    session.sendSerialized<ServerMessage>(ServerMessage.GameStateUpdate(room.getGameState()))
-                    // Try to start hand if enough players
-                    room.startHandIfReady()
-                },
-                onFailure = { e ->
-                    session.sendSerialized<ServerMessage>(ServerMessage.Error("SEAT_ERROR", e.message ?: "Cannot take seat"))
-                },
-            )
+            val _ = room.seatPlayer(playerId, playerName, message.seatNumber, message.buyIn)
+                .fold(
+                    onSuccess = {
+                        session.sendSerialized<ServerMessage>(ServerMessage.GameStateUpdate(room.getGameState()))
+                        // Try to start hand if enough players
+                        room.startHandIfReady()
+                    },
+                    onFailure = { e ->
+                        session.sendSerialized<ServerMessage>(ServerMessage.Error("SEAT_ERROR", e.message ?: "Cannot take seat"))
+                    },
+                )
         }
 
         is ClientMessage.LeaveSeat -> {
