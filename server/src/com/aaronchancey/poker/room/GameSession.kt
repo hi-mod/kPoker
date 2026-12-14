@@ -25,6 +25,7 @@ import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ import kotlinx.coroutines.sync.withLock
 class GameSession(
     val config: RoomConfig,
     private val connectionManager: ConnectionManager,
+    private val clock: Clock,
     private val visibilityService: VisibilityService = StandardVisibility(),
     private val initialGameState: GameState? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
@@ -71,9 +73,9 @@ class GameSession(
 
     val participants: List<RoomParticipant>
         get() = spectators.values.toList() +
-            game.currentState.table.occupiedSeats.mapNotNull { seat ->
-                seat.playerState?.let { ps ->
-                    RoomParticipant.SeatedPlayer(ps.player, seat.number, ps.chips)
+            game.currentState.table.occupiedSeats.mapNotNull { (val number, val playerState) ->
+                playerState?.let { (val player, val chips) ->
+                    RoomParticipant.SeatedPlayer(player, number, chips)
                 }
             }
 
@@ -91,6 +93,7 @@ class GameSession(
         variant: GameVariant,
         limitType: LimitType,
         connectionManager: ConnectionManager,
+        clock: Clock,
         initialGameState: GameState? = null,
         scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     ) : this(
@@ -110,6 +113,7 @@ class GameSession(
         connectionManager = connectionManager,
         initialGameState = initialGameState,
         scope = scope,
+        clock = clock,
     )
 
     /**
@@ -356,6 +360,7 @@ class GameSession(
         minDenomination = config.minDenomination,
         rakeCalculator = createRakeCalculator(),
         maxRaises = config.maxRaises,
+        clock = clock,
     )
 
     private val gameEvents by lazy {
@@ -377,21 +382,21 @@ class GameSession(
 
     private val listenerJob: Job by lazy {
         scope.launch {
-            gameEvents.collect { broadcastEvent ->
+            gameEvents.collect { (val event, val state, val actionRequest1 = actionRequest, val showdownRequest1 = showdownRequest) ->
                 try {
-                    connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(broadcastEvent.event))
+                    connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(event))
                     broadcastVisibleGameState()
 
-                    when (broadcastEvent.event) {
+                    when (event) {
                         is GameEvent.TurnChanged -> {
                             // In showdown phase, send ShowdownRequired. If not, send ActionRequired.
-                            if (broadcastEvent.state.phase == GamePhase.SHOWDOWN) {
-                                broadcastEvent.showdownRequest?.let { showdownRequest ->
-                                    connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
+                            if (state.phase == GamePhase.SHOWDOWN) {
+                                showdownRequest1?.let { showdownRequest ->
+                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
                                 }
                             } else {
-                                broadcastEvent.actionRequest?.let { actionRequest ->
-                                    connectionManager.sendTo(config.roomId, broadcastEvent.event.playerId, ServerMessage.ActionRequired(actionRequest))
+                                actionRequest1?.let { actionRequest ->
+                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
                                 }
                             }
                         }

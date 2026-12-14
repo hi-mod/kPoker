@@ -24,6 +24,10 @@ import com.aaronchancey.poker.kpoker.player.PotManager
 import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 import com.aaronchancey.poker.kpoker.player.Table
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
+import kotlin.time.Clock
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * Runs the hands of poker at one table.
@@ -35,12 +39,14 @@ import com.aaronchancey.poker.kpoker.rake.RakeCalculator
  * @param variantStrategy the rules of the variant, for example Texas Hold'em or Omaha.
  * @param cardDealer the source of the cards for each hand.
  * @param rakeCalculator the rake rule. If this value is `null`, the game takes no rake.
+ * @param clock the time source for the timestamps of the events. The default is [Clock.System].
  */
 class PokerGame(
     private val bettingStructure: BettingStructure,
     private val variantStrategy: VariantStrategy,
     private val cardDealer: CardDealer = StandardDealer(),
     private val rakeCalculator: RakeCalculator? = null,
+    private val clock: Clock = Clock.System,
 ) {
     private var state: GameState = GameState(Table.create("1", "Default", 9))
 
@@ -67,6 +73,20 @@ class PokerGame(
         eventListeners.forEach { it(event) }
     }
 
+    /** The current time in epoch milliseconds, for an event timestamp. */
+    private fun now(): Long = clock.now().toEpochMilliseconds()
+
+    /**
+     * Moves the game to [phase] and emits the [GameEvent.PhaseChanged] boundary.
+     *
+     * The emit happens before the caller deals that street's cards, so a consumer that reads the event stream
+     * sees the street boundary before the cards of the street.
+     */
+    private fun transitionTo(phase: GamePhase) {
+        state = state.withPhase(phase)
+        emit(GameEvent.PhaseChanged(phase, now()))
+    }
+
     fun evaluateHands(): List<Winner> = variantStrategy.evaluateHands(state)
 
     /**
@@ -76,26 +96,26 @@ class PokerGame(
     fun dealHoleCards() {
         state = state.withPhase(GamePhase.DEALING)
 
-        val result = cardDealer.dealHoleCards(state, holeCardCount)
-        state = result.updatedState
+        (val updatedState, val dealtCards) = cardDealer.dealHoleCards(state, holeCardCount)
+        state = updatedState
 
         // Emit events for each player's dealt cards
-        result.dealtCards.forEach { (playerId, cards) ->
-            emit(GameEvent.HoleCardsDealt(playerId, cards))
+        dealtCards.forEach { [playerId, cards] ->
+            emit(GameEvent.HoleCardsDealt(playerId, cards, now()))
         }
     }
 
     // Common game flow
     fun initialize(table: Table) {
         state = GameState(table = table, variant = gameVariant)
-        emit(GameEvent.GameInitialized(state))
+        emit(GameEvent.GameInitialized(state, now()))
     }
 
     fun restoreState(gameState: GameState) {
         // Ensure the restored state has the correct variant for this Game instance
         // This fixes issues where state is deserialized with default variant (Texas Hold'em)
         state = gameState.copy(variant = gameVariant)
-        emit(GameEvent.GameInitialized(state))
+        emit(GameEvent.GameInitialized(state, now()))
     }
 
     fun updateTable(table: Table) {
@@ -133,7 +153,7 @@ class PokerGame(
             },
         )
         state = state.copy(potManager = state.potManager.removePlayer(playerId))
-        emit(GameEvent.ActionTaken(Action.Fold(playerId)))
+        emit(GameEvent.ActionTaken(Action.Fold(playerId), now()))
 
         // If it was their turn, advance the game flow
         if (wasCurrentActor) {
@@ -168,7 +188,7 @@ class PokerGame(
                 state = state.withTable(
                     state.table.updatePlayerState(playerId) { it.withStatus(PlayerStatus.WAITING) },
                 )
-                emit(GameEvent.PlayerSatIn(playerId))
+                emit(GameEvent.PlayerSatIn(playerId, now()))
                 false
             }
 
@@ -176,7 +196,7 @@ class PokerGame(
                 state = state.withTable(
                     state.table.updatePlayerState(playerId) { it.withStatus(PlayerStatus.SITTING_OUT) },
                 )
-                emit(GameEvent.PlayerSatOut(playerId))
+                emit(GameEvent.PlayerSatOut(playerId, now()))
                 true
             }
 
@@ -185,7 +205,7 @@ class PokerGame(
                 state = state.withTable(
                     state.table.updatePlayerState(playerId) { it.copy(sitOutNextHand = true) },
                 )
-                emit(GameEvent.PlayerSatOut(playerId))
+                emit(GameEvent.PlayerSatOut(playerId, now()))
                 true
             }
 
@@ -215,14 +235,16 @@ class PokerGame(
         )
 
         advanceDealer()
+
+        emit(GameEvent.HandStarted(state.handNumber, state.dealerSeatNumber, now()))
+
         postAntes()
         postBlinds()
         dealHoleCards()
 
-        state = state.withPhase(GamePhase.PRE_FLOP)
+        transitionTo(GamePhase.PRE_FLOP)
         startBettingRound(BettingRoundType.PRE_FLOP)
 
-        emit(GameEvent.HandStarted(state.handNumber, state.dealerSeatNumber))
         return state
     }
 
@@ -307,19 +329,21 @@ class PokerGame(
         val eligiblePlayerIds = payments.map { it.playerId }.toSet()
 
         state = state.copy(
-            table = payments.fold(state.table) { table, p ->
-                table.updateSeat(p.seatNumber) {
+            table = payments.fold(state.table) { table, (val seatNumber, val newChips, val newStatus) ->
+                table.updateSeat(seatNumber) {
                     it.copy(
                         playerState = it.playerState?.copy(
-                            chips = p.newChips,
-                            status = p.newStatus,
+                            chips = newChips,
+                            status = newStatus,
                         ),
                     )
                 }
             },
         )
 
-        payments.forEach { emit(GameEvent.BlindPosted(it.playerId, it.amount, BlindType.ANTE)) }
+        payments.forEach { (val playerId, val amount) ->
+            emit(GameEvent.BlindPosted(playerId, amount, BlindType.ANTE, now()))
+        }
 
         if (totalAntes > 0) {
             state = state.copy(
@@ -354,10 +378,10 @@ class PokerGame(
 
     private fun postBlind(seatNumber: Int, amount: ChipAmount, blindType: BlindType) {
         val seat = state.table.getSeat(seatNumber) ?: return
-        val playerState = seat.playerState ?: return
+        (val player, val chips) = seat.playerState ?: return
 
-        val actualAmount = minOf(amount, playerState.chips)
-        val action = Action.PostBlind(playerState.player.id, actualAmount, blindType)
+        val actualAmount = minOf(amount, chips)
+        val action = Action.PostBlind(player.id, actualAmount, blindType)
 
         val table = state.table.updateSeat(seatNumber) { s ->
             s.updatePlayerState { ps ->
@@ -374,7 +398,7 @@ class PokerGame(
 
         // Blind stays with player until end of round
         state = state.withTable(table).withLastAction(action)
-        emit(GameEvent.BlindPosted(playerState.player.id, actualAmount, blindType))
+        emit(GameEvent.BlindPosted(player.id, actualAmount, blindType, now()))
     }
 
     private fun startBettingRound(type: BettingRoundType) {
@@ -416,8 +440,8 @@ class PokerGame(
 
         // Players who can still make a decision. ALL_IN and FOLDED players never act.
         val activeSeats = occupied
-            .mapNotNull { seat -> seat.playerState?.takeIf { it.isActive }?.let { seat.number to it } }
-            .sortedBy { (number, _) -> number }
+            .mapNotNull { (val number, val playerState) -> playerState?.takeIf { it.isActive }?.let { number to it } }
+            .sortedBy { [number, _] -> number }
 
         // The search starts after this seat. At the start of a round there is no actor yet.
         val currentSeat = state.currentActorSeatNumber ?: if (state.phase == GamePhase.PRE_FLOP) {
@@ -427,8 +451,8 @@ class PokerGame(
         }
 
         // Wrap clockwise from the seat after currentSeat.
-        val waiting = activeSeats.filter { (_, ps) -> ps.canAct }
-        val (nextSeat, nextState) = waiting.firstOrNull { (number, _) -> number > currentSeat }
+        val waiting = activeSeats.filter { [_, ps] -> ps.canAct }
+        val [nextSeat, nextState] = waiting.firstOrNull { [number, _] -> number > currentSeat }
             ?: waiting.firstOrNull()
             ?: return endBettingRound()
 
@@ -436,7 +460,7 @@ class PokerGame(
         if (activeSeats.size == 1 && nextState.currentBet >= round.currentBet) return endBettingRound()
 
         state = state.withCurrentActor(nextSeat)
-        emit(GameEvent.TurnChanged(nextState.player.id))
+        emit(GameEvent.TurnChanged(nextState.player.id, now()))
     }
 
     /**
@@ -460,15 +484,15 @@ class PokerGame(
     fun processAction(action: Action): GameState {
         val playerState = requireCurrentActor(action.playerId)
 
-        val round = state.bettingRound
+        (val currentBet, val minimumRaise) = state.bettingRound
             ?: throw IllegalStateException("No betting round in progress")
 
-        require(bettingManager.validateAction(action, playerState, round.currentBet, state.effectivePot, round.minimumRaise)) {
-            "Invalid action: $action. State: Bet=${round.currentBet}, MinRaise=${round.minimumRaise}, PlayerBet=${playerState.currentBet}, Chips=${playerState.chips}"
+        require(bettingManager.validateAction(action, playerState, currentBet, state.effectivePot, minimumRaise)) {
+            "Invalid action: $action. State: Bet=$currentBet, MinRaise=$minimumRaise, PlayerBet=${playerState.currentBet}, Chips=${playerState.chips}"
         }
 
         state = applyAction(action, playerState)
-        emit(GameEvent.ActionTaken(action))
+        emit(GameEvent.ActionTaken(action, now()))
 
         setNextActor()
         return state
@@ -593,7 +617,7 @@ class PokerGame(
         val playerBets = state.table.occupiedSeats
             .mapNotNull { it.playerState }
             .filter { it.totalBetThisRound > 0 }
-            .associate { it.player.id to it.totalBetThisRound }
+            .associate { (val player, val totalBetThisRound) -> player.id to totalBetThisRound }
 
         val newPotManager = state.potManager.collectBets(playerBets)
 
@@ -627,8 +651,8 @@ class PokerGame(
         when (state.phase) {
             GamePhase.PRE_FLOP -> {
                 if (usesCommunityCards) {
+                    transitionTo(GamePhase.FLOP)
                     dealFlop()
-                    state = state.withPhase(GamePhase.FLOP)
                     startBettingRound(BettingRoundType.FLOP)
                 } else {
                     finishHand()
@@ -636,14 +660,14 @@ class PokerGame(
             }
 
             GamePhase.FLOP -> {
+                transitionTo(GamePhase.TURN)
                 dealTurn()
-                state = state.withPhase(GamePhase.TURN)
                 startBettingRound(BettingRoundType.TURN)
             }
 
             GamePhase.TURN -> {
+                transitionTo(GamePhase.RIVER)
                 dealRiver()
-                state = state.withPhase(GamePhase.RIVER)
                 startBettingRound(BettingRoundType.RIVER)
             }
 
@@ -659,17 +683,15 @@ class PokerGame(
         if (state.phase !in NON_RAKED_PHASES) {
             recalculateRake()
         }
-
-        emit(GameEvent.PhaseChanged(state.phase))
     }
 
     /**
      * Deals community cards, burns one card first, and emits the dealt cards' event.
      */
     private fun dealCommunityCards(count: Int) {
-        val result = cardDealer.dealCommunityCards(state, count = count, burnFirst = true)
-        state = result.updatedState
-        emit(GameEvent.CommunityCardsDealt(result.cards))
+        (val updatedState, val cards) = cardDealer.dealCommunityCards(state, count = count, burnFirst = true)
+        state = updatedState
+        emit(GameEvent.CommunityCardsDealt(cards, now()))
     }
 
     private fun dealFlop() = dealCommunityCards(count = 3)
@@ -688,7 +710,7 @@ class PokerGame(
         }
 
         // Multiple players - enter showdown reveal phase
-        state = state.withPhase(GamePhase.SHOWDOWN)
+        transitionTo(GamePhase.SHOWDOWN)
 
         // Initialize all players in hand with PENDING showdown status
         var table = state.table
@@ -705,7 +727,7 @@ class PokerGame(
 
         val actor = state.currentActor
         if (actor != null) {
-            emit(GameEvent.TurnChanged(actor.player.id))
+            emit(GameEvent.TurnChanged(actor.player.id, now()))
         }
     }
 
@@ -770,7 +792,7 @@ class PokerGame(
         state = state.withCurrentActor(nextSeat)
         nextSeat?.let { seat ->
             state.table.getSeat(seat)?.playerState?.let { actor ->
-                emit(GameEvent.TurnChanged(actor.player.id))
+                emit(GameEvent.TurnChanged(actor.player.id, now()))
             }
         }
     }
@@ -793,7 +815,7 @@ class PokerGame(
             it.withChips(it.chips + amount)
         }
         state = state.withTable(table).withPhase(GamePhase.HAND_COMPLETE)
-        emit(GameEvent.HandComplete(winners))
+        emit(GameEvent.HandComplete(winners, now()))
     }
 
     /**
@@ -858,7 +880,7 @@ class PokerGame(
         // Handle Collect immediately - award pot without revealing
         if (action is Action.Collect) {
             state = state.withLastAction(action)
-            emit(GameEvent.ActionTaken(action))
+            emit(GameEvent.ActionTaken(action, now()))
             awardPotToLastShowdownPlayer(playerState)
             return state
         }
@@ -873,7 +895,7 @@ class PokerGame(
             it.withShowdownStatus(newStatus)
         }
         state = state.withTable(table).withLastAction(action)
-        emit(GameEvent.ActionTaken(action))
+        emit(GameEvent.ActionTaken(action, now()))
 
         // Re-check after applying action
         if (getPendingShowdownSeats().isEmpty()) {
@@ -909,7 +931,7 @@ class PokerGame(
         }
 
         state = state.withTable(table).withPhase(GamePhase.HAND_COMPLETE)
-        emit(GameEvent.HandComplete(winners))
+        emit(GameEvent.HandComplete(winners, now()))
     }
 
     /**
@@ -964,11 +986,11 @@ class PokerGame(
      */
     fun getShowdownRequest(): ShowdownRequest? {
         if (state.phase != GamePhase.SHOWDOWN) return null
-        val actor = state.currentActor ?: return null
-        if (actor.showdownStatus == ShowdownStatus.SHOWN) return null
+        (val player, val showdownStatus) = state.currentActor ?: return null
+        if (showdownStatus == ShowdownStatus.SHOWN) return null
 
         val isLastStanding = isLastPlayerStanding()
-        val mustShow = state.showdownAggressorId == actor.player.id
+        val mustShow = state.showdownAggressorId == player.id
         val validActions = when {
             // Last player standing: can show (optional reveal) or collect (take pot without showing)
             isLastStanding -> setOf(ShowdownActionType.SHOW, ShowdownActionType.COLLECT)
@@ -981,7 +1003,7 @@ class PokerGame(
         }
 
         return ShowdownRequest(
-            playerId = actor.player.id,
+            playerId = player.id,
             validActions = validActions,
             mustShow = mustShow,
             isLastPlayerStanding = isLastStanding,
@@ -990,14 +1012,14 @@ class PokerGame(
 
     fun getActionRequest(): ActionRequest? {
         val actor = state.currentActor ?: return null
-        val round = state.bettingRound ?: return null
+        (val currentBet, val minimumRaise) = state.bettingRound ?: return null
 
         return bettingManager.getValidActions(
             game = state,
             playerState = actor,
-            currentBet = round.currentBet,
+            currentBet = currentBet,
             potSize = state.effectivePot,
-            minRaise = round.minimumRaise,
+            minRaise = minimumRaise,
         )
     }
 
@@ -1016,6 +1038,7 @@ class PokerGame(
          * @param rakeCalculator The rake calculator, or `null` for no rake.
          * @param maxRaises The maximum number of raises in a round, or `null`
          *   for unlimited.
+         * @param clock The time source for the timestamps of the events. The default is [Clock.System].
          * @return A game that runs the variant under the chosen betting limit.
          */
         fun gameFor(
@@ -1027,6 +1050,7 @@ class PokerGame(
             ante: ChipAmount? = null,
             rakeCalculator: RakeCalculator? = null,
             maxRaises: Int? = null,
+            clock: Clock = Clock.System,
         ) = PokerGame(
             bettingStructure = bettingStructureFor(
                 limitType = limitType,
@@ -1038,6 +1062,7 @@ class PokerGame(
             ),
             variantStrategy = strategyFor(variant),
             rakeCalculator = rakeCalculator,
+            clock = clock,
         )
 
         /** Phases where rake should not be calculated (pre-flop = no-flop-no-drop). */
@@ -1047,4 +1072,10 @@ class PokerGame(
             GamePhase.HAND_COMPLETE,
         )
     }
+}
+
+fun PokerGame.gameEvents(): Flow<GameEvent> = callbackFlow {
+    val listener: (GameEvent) -> Unit = { trySend(it) }
+    addEventListener(listener)
+    awaitClose { removeEventListener(listener) }
 }

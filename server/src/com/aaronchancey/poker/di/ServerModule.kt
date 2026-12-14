@@ -6,11 +6,13 @@ import com.aaronchancey.poker.room.Lobby
 import com.aaronchancey.poker.room.RoomFileSync
 import com.aaronchancey.poker.room.RoomFileWatcher
 import com.aaronchancey.poker.ws.ConnectionManager
+import kotlin.time.Clock
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import org.koin.plugin.module.dsl.single
 
 val serverModule = module {
+    single<Clock> { Clock.System }
     single<FilePersistenceManager>() bind PersistenceManager::class
     single<RoomFileWatcher>()
     single<ConnectionManager>()

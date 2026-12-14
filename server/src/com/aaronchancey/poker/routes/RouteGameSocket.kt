@@ -16,6 +16,7 @@ import io.ktor.server.websocket.sendSerialized
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.close
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -25,6 +26,7 @@ import org.koin.ktor.ext.inject
 fun Route.routeGameSocket() {
     val lobby by inject<Lobby>()
     val connectionManager by inject<ConnectionManager>()
+    val clock by inject<Clock>()
 
     webSocket("/ws/room/{roomId}") {
         val roomId = call.parameters["roomId"]
@@ -67,6 +69,7 @@ fun Route.routeGameSocket() {
                         playerName = name
                         isJoined = true
                     },
+                    clock = clock,
                     log = application.log,
                 )
             }
@@ -104,6 +107,7 @@ private suspend fun handleClientMessage(
     session: WebSocketServerSession,
     isJoined: Boolean,
     onJoined: (String) -> Unit,
+    clock: Clock,
     log: org.slf4j.Logger,
 ) {
     when (message) {
@@ -232,7 +236,7 @@ private suspend fun handleClientMessage(
 
             connectionManager.broadcast(
                 roomId,
-                ServerMessage.GameEventOccurred(GameEvent.ChatMessage(playerId, message.message)),
+                ServerMessage.GameEventOccurred(GameEvent.ChatMessage(playerId, message.message, clock.now().toEpochMilliseconds())),
             )
         }
     }

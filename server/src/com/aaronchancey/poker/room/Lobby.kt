@@ -10,6 +10,7 @@ import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.ws.ConnectionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,7 @@ class Lobby(
     private val connectionManager: ConnectionManager,
     private val persistenceManager: PersistenceManager,
     private val roomFileWatcher: RoomFileWatcher,
+    private val clock: Clock,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     private val rooms = ConcurrentHashMap<String, GameSession>()
@@ -167,6 +169,7 @@ class Lobby(
             initialGameState = data.gameState,
             limitType = data.limitType,
             scope = scope,
+            clock = clock,
         )
         configureRoom(room)
         return room
@@ -228,6 +231,7 @@ class Lobby(
             limitType = limitType,
             connectionManager = connectionManager,
             scope = scope,
+            clock = clock,
         )
         configureRoom(room)
         rooms[roomId] = room
