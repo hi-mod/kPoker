@@ -4,6 +4,7 @@ import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.events.GameEvent
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.player.ChipAmount
+import com.aaronchancey.poker.persistence.HandHistoryStore
 import com.aaronchancey.poker.persistence.PersistenceManager
 import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
@@ -28,12 +29,12 @@ import kotlinx.coroutines.sync.withLock
 class Lobby(
     private val connectionManager: ConnectionManager,
     private val persistenceManager: PersistenceManager,
+    private val handHistoryStore: HandHistoryStore,
     private val roomFileWatcher: RoomFileWatcher,
     private val clock: Clock,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     private val rooms = ConcurrentHashMap<String, GameSession>()
-
     private val managementMutex = Mutex()
     private val started = AtomicBoolean(false)
 
@@ -79,26 +80,24 @@ class Lobby(
         rooms.remove(roomId)
     }
 
-    private fun startRoomMonitor() {
-        scope.launch {
-            while (isActive) {
-                try {
-                    managementMutex.withLock {
-                        GameVariant.entries.forEach { variant ->
-                            RoomPolicy.allowedLimits(variant).forEach { limitType ->
-                                manageVariantCapacity(variant, limitType)
-                            }
+    private fun startRoomMonitor() = scope.launch {
+        while (isActive) {
+            try {
+                managementMutex.withLock {
+                    GameVariant.entries.forEach { variant ->
+                        RoomPolicy.allowedLimits(variant).forEach { limitType ->
+                            manageVariantCapacity(variant, limitType)
                         }
                     }
-                } catch (e: Exception) {
-                    if (e is CancellationException) {
-                        ensureActive()
-                    }
-                    println("Error in room monitor: ${e.message}")
-                    e.printStackTrace()
                 }
-                delay(10.seconds)
+            } catch (e: Exception) {
+                if (e is CancellationException) {
+                    ensureActive()
+                }
+                println("Error in room monitor: ${e.message}")
+                e.printStackTrace()
             }
+            delay(10.seconds)
         }
     }
 
@@ -170,6 +169,7 @@ class Lobby(
             limitType = data.limitType,
             scope = scope,
             clock = clock,
+            handHistoryStore = handHistoryStore,
         )
         configureRoom(room)
         return room
@@ -183,22 +183,17 @@ class Lobby(
         println("Restored ${rooms.size} rooms.")
     }
 
-    private fun markSaved(roomId: String) {
-        persistenceManager.getRoomFile(roomId)?.let { file ->
-            roomFileWatcher.markSaved(roomId, file.lastModified())
-        }
+    private fun markSaved(roomId: String) = persistenceManager.getRoomFile(roomId)?.let { file ->
+        roomFileWatcher.markSaved(roomId, file.lastModified())
     }
 
-    fun saveAllRooms() {
-        rooms.values.forEach { room ->
-            saveRoom(room.config.roomId)
-        }
+    fun saveAllRooms() = rooms.values.forEach { room ->
+        saveRoom(room.config.roomId)
     }
 
     fun saveRoom(roomId: String) {
         val room = rooms[roomId] ?: return
         persistenceManager.saveRoom(room.getRoomStateData())
-
         markSaved(roomId)
     }
 
@@ -232,6 +227,7 @@ class Lobby(
             connectionManager = connectionManager,
             scope = scope,
             clock = clock,
+            handHistoryStore = handHistoryStore,
         )
         configureRoom(room)
         rooms[roomId] = room

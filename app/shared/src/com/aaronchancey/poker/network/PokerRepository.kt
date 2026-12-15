@@ -119,6 +119,8 @@ class PokerRepository(
             is ServerMessage.ShowdownRequired -> {
                 _session.update { it.copy(showdown = message.request) }
             }
+
+            is ServerMessage.HandHistoryPage -> TODO()
         }
     }
 

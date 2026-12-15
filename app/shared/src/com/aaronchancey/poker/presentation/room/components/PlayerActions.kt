@@ -178,29 +178,14 @@ private fun BetAmountInput(
         0
     }
 
-    val sliderState = rememberSliderState(
-        value = currentAmount.toFloat(),
-        steps = steps,
-        valueRange = safeMinimum.toFloat()..maximumBet.toFloat(),
-    )
-
     val textFieldState = rememberTextFieldState(currentAmount.toString())
-
-    sliderState.onValueChange = {
-        val snappedValue = (it / safeDenomination).roundToInt() * safeDenomination
-        sliderState.value = snappedValue.toFloat()
-        textFieldState.setTextAndPlaceCursorAtEnd(snappedValue.toString())
-        onAmountChange(snappedValue)
-    }
+    val valueRange = safeMinimum.toFloat()..maximumBet.toFloat()
 
     LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }.collectLatest { text ->
             val num = text.toFloatOrNull()
-            if (num != null && num != sliderState.value) {
-                if (num in sliderState.valueRange) {
-                    sliderState.value = num
-                    onAmountChange(num.toDouble())
-                }
+            if (num != null && num != currentAmount.toFloat() && num in valueRange) {
+                onAmountChange(num.toDouble())
             }
         }
     }
@@ -214,8 +199,22 @@ private fun BetAmountInput(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
     Slider(
-        modifier = Modifier.sizeIn(minWidth = scale.betInputWidth, minHeight = 25.dp, maxWidth = scale.betInputWidth, maxHeight = 25.dp),
-        state = sliderState,
+        state = rememberSliderState(
+            value = currentAmount.toFloat(),
+            steps = steps,
+            trackRange = valueRange,
+        ),
+        onValueChange = {
+            val snapped = (it / safeDenomination).roundToInt() * safeDenomination
+            textFieldState.setTextAndPlaceCursorAtEnd(snapped.toString())
+            onAmountChange(snapped)
+        },
+        modifier = Modifier.sizeIn(
+            minWidth = scale.betInputWidth,
+            minHeight = 25.dp,
+            maxWidth = scale.betInputWidth,
+            maxHeight = 25.dp,
+        ),
     )
 }
 

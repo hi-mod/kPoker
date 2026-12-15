@@ -25,9 +25,6 @@ import com.aaronchancey.poker.kpoker.player.ShowdownStatus
 import com.aaronchancey.poker.kpoker.player.Table
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
 import kotlin.time.Clock
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * Runs the hands of poker at one table.
@@ -49,7 +46,6 @@ class PokerGame(
     private val clock: Clock = Clock.System,
 ) {
     private var state: GameState = GameState(Table.create("1", "Default", 9))
-
     private val bettingManager = BettingManager(bettingStructure)
     private val eventListeners = mutableListOf<(GameEvent) -> Unit>()
 
@@ -1072,10 +1068,4 @@ class PokerGame(
             GamePhase.HAND_COMPLETE,
         )
     }
-}
-
-fun PokerGame.gameEvents(): Flow<GameEvent> = callbackFlow {
-    val listener: (GameEvent) -> Unit = { trySend(it) }
-    addEventListener(listener)
-    awaitClose { removeEventListener(listener) }
 }

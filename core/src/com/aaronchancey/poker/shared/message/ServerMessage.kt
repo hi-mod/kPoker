@@ -6,20 +6,21 @@ import com.aaronchancey.poker.kpoker.betting.ShowdownRequest
 import com.aaronchancey.poker.kpoker.events.GameEvent
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
+import com.aaronchancey.poker.kpoker.history.HandHistory
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.PlayerId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-sealed class ServerMessage {
+sealed interface ServerMessage {
     @Serializable
     @SerialName("welcome")
-    data class Welcome(val playerId: PlayerId) : ServerMessage()
+    data class Welcome(val playerId: PlayerId) : ServerMessage
 
     @Serializable
     @SerialName("room_joined")
-    data class RoomJoined(val roomInfo: RoomInfo) : ServerMessage()
+    data class RoomJoined(val roomInfo: RoomInfo) : ServerMessage
 
     @Serializable
     @SerialName("game_state_update")
@@ -27,31 +28,35 @@ sealed class ServerMessage {
         val state: GameState,
         val actionRequest: ActionRequest? = null,
         val showdownRequest: ShowdownRequest? = null,
-    ) : ServerMessage()
+    ) : ServerMessage
 
     @Serializable
     @SerialName("game_event")
-    data class GameEventOccurred(val event: GameEvent) : ServerMessage()
+    data class GameEventOccurred(val event: GameEvent) : ServerMessage
 
     @Serializable
     @SerialName("action_required")
-    data class ActionRequired(val request: ActionRequest) : ServerMessage()
+    data class ActionRequired(val request: ActionRequest) : ServerMessage
 
     @Serializable
     @SerialName("showdown_required")
-    data class ShowdownRequired(val request: ShowdownRequest) : ServerMessage()
+    data class ShowdownRequired(val request: ShowdownRequest) : ServerMessage
 
     @Serializable
     @SerialName("error")
-    data class Error(val code: String, val message: String) : ServerMessage()
+    data class Error(val code: String, val message: String) : ServerMessage
 
     @Serializable
     @SerialName("player_connected")
-    data class PlayerConnected(val playerId: PlayerId, val playerName: String) : ServerMessage()
+    data class PlayerConnected(val playerId: PlayerId, val playerName: String) : ServerMessage
 
     @Serializable
     @SerialName("player_disconnected")
-    data class PlayerDisconnected(val playerId: PlayerId) : ServerMessage()
+    data class PlayerDisconnected(val playerId: PlayerId) : ServerMessage
+
+    @Serializable
+    @SerialName("hand_history_page")
+    data class HandHistoryPage(val hand: HandHistory?, val index: Int, val count: Int) : ServerMessage
 }
 
 @Serializable

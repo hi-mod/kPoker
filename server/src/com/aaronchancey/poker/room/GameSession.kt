@@ -10,6 +10,7 @@ import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
 import com.aaronchancey.poker.kpoker.game.PokerGame
 import com.aaronchancey.poker.kpoker.game.PokerGame.Companion.gameFor
+import com.aaronchancey.poker.kpoker.history.Recorder.handHistories
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.Player
 import com.aaronchancey.poker.kpoker.player.PlayerId
@@ -20,6 +21,7 @@ import com.aaronchancey.poker.kpoker.rake.PercentageRakeCalculator
 import com.aaronchancey.poker.kpoker.rake.RakeCalculator
 import com.aaronchancey.poker.kpoker.visibility.StandardVisibility
 import com.aaronchancey.poker.kpoker.visibility.VisibilityService
+import com.aaronchancey.poker.persistence.HandHistoryStore
 import com.aaronchancey.poker.persistence.RoomStateData
 import com.aaronchancey.poker.shared.message.RoomInfo
 import com.aaronchancey.poker.shared.message.ServerMessage
@@ -33,8 +35,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +58,7 @@ class GameSession(
     val config: RoomConfig,
     private val connectionManager: ConnectionManager,
     private val clock: Clock,
+    private val handHistoryStore: HandHistoryStore,
     private val visibilityService: VisibilityService = StandardVisibility(),
     private val initialGameState: GameState? = null,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
@@ -65,6 +71,62 @@ class GameSession(
             restoreState(initialGameState)
         } else {
             initialize(Table.create(config.roomId, config.roomName, config.maxPlayers))
+        }
+    }
+    private val gameEvents by lazy {
+        callbackFlow {
+            val listener: (GameEvent) -> Unit = { event ->
+                trySend(
+                    EventBroadcast(
+                        event = event,
+                        state = game.currentState,
+                        actionRequest = game.getActionRequest(),
+                        showdownRequest = game.getShowdownRequest(),
+                    ),
+                )
+            }
+            game.addEventListener(listener)
+            awaitClose { game.removeEventListener(listener) }
+        }.buffer(Channel.UNLIMITED)
+    }
+    private val sharedEvents = gameEvents.shareIn(scope, SharingStarted.Eagerly)
+    private val listenerJob: Job by lazy {
+        scope.launch {
+            sharedEvents.collect { (val event, val state, val actionRequest1 = actionRequest, val showdownRequest1 = showdownRequest) ->
+                try {
+                    connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(event))
+                    broadcastVisibleGameState()
+
+                    when (event) {
+                        is GameEvent.TurnChanged -> {
+                            // In showdown phase, send ShowdownRequired. If not, send ActionRequired.
+                            if (state.phase == GamePhase.SHOWDOWN) {
+                                showdownRequest1?.let { showdownRequest ->
+                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
+                                }
+                            } else {
+                                actionRequest1?.let { actionRequest ->
+                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
+                                }
+                            }
+                        }
+                        is GameEvent.HandComplete -> {
+                            delay(5.seconds)
+                            startHandIfReady()
+                        }
+                        else -> Unit
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+    private val recorderJob by lazy {
+        scope.launch {
+            sharedEvents.map { it.event }.handHistories().collect { history -> handHistoryStore.appendHistory(config.roomId, history) }
         }
     }
 
@@ -93,6 +155,7 @@ class GameSession(
         variant: GameVariant,
         limitType: LimitType,
         connectionManager: ConnectionManager,
+        handHistoryStore: HandHistoryStore,
         clock: Clock,
         initialGameState: GameState? = null,
         scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
@@ -114,6 +177,7 @@ class GameSession(
         initialGameState = initialGameState,
         scope = scope,
         clock = clock,
+        handHistoryStore = handHistoryStore,
     )
 
     /**
@@ -122,10 +186,12 @@ class GameSession(
      */
     fun start() {
         listenerJob
+        recorderJob
     }
 
     fun stop() {
         listenerJob.cancel()
+        recorderJob.cancel()
     }
 
     // === Spectator Management ===
@@ -362,58 +428,4 @@ class GameSession(
         maxRaises = config.maxRaises,
         clock = clock,
     )
-
-    private val gameEvents by lazy {
-        callbackFlow {
-            val listener: (GameEvent) -> Unit = { event ->
-                trySend(
-                    EventBroadcast(
-                        event = event,
-                        state = game.currentState,
-                        actionRequest = game.getActionRequest(),
-                        showdownRequest = game.getShowdownRequest(),
-                    ),
-                )
-            }
-            game.addEventListener(listener)
-            awaitClose { game.removeEventListener(listener) }
-        }.buffer(Channel.UNLIMITED)
-    }
-
-    private val listenerJob: Job by lazy {
-        scope.launch {
-            gameEvents.collect { (val event, val state, val actionRequest1 = actionRequest, val showdownRequest1 = showdownRequest) ->
-                try {
-                    connectionManager.broadcast(config.roomId, ServerMessage.GameEventOccurred(event))
-                    broadcastVisibleGameState()
-
-                    when (event) {
-                        is GameEvent.TurnChanged -> {
-                            // In showdown phase, send ShowdownRequired. If not, send ActionRequired.
-                            if (state.phase == GamePhase.SHOWDOWN) {
-                                showdownRequest1?.let { showdownRequest ->
-                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ShowdownRequired(showdownRequest))
-                                }
-                            } else {
-                                actionRequest1?.let { actionRequest ->
-                                    connectionManager.sendTo(config.roomId, event.playerId, ServerMessage.ActionRequired(actionRequest))
-                                }
-                            }
-                        }
-
-                        is GameEvent.HandComplete -> {
-                            delay(5.seconds)
-                            startHandIfReady()
-                        }
-
-                        else -> Unit
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        }
-    }
 }

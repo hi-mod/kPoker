@@ -1,5 +1,6 @@
 package com.aaronchancey.poker.persistence
 
+import com.aaronchancey.poker.kpoker.history.HandHistory
 import java.io.File
 import kotlinx.serialization.json.Json
 
@@ -12,14 +13,17 @@ interface PersistenceManager {
     fun getAllRoomFiles(): List<File>
 }
 
+interface HandHistoryStore {
+    fun appendHistory(roomId: String, history: HandHistory)
+}
+
 class FilePersistenceManager(
     private val rootDir: File = File("data/rooms"),
-) : PersistenceManager {
+) : PersistenceManager,
+    HandHistoryStore {
 
     private val json = Json {
-        prettyPrint = true
         ignoreUnknownKeys = true
-        encodeDefaults = true
     }
 
     init {
@@ -60,7 +64,8 @@ class FilePersistenceManager(
     }
 
     override fun deleteRoom(roomId: String) {
-        getRoomFile(roomId)?.let { file ->
+        getRoomFile(roomId)?.delete()
+        getHistoryFile(roomId).let { file ->
             if (file.exists()) {
                 file.delete()
             }
@@ -69,10 +74,17 @@ class FilePersistenceManager(
 
     override fun getRoomFile(roomId: String): File? = getFile(roomId).takeIf { it.exists() }
 
-    private fun getFile(roomId: String) = File(rootDir, "$roomId.json")
-
     override fun getAllRoomFiles(): List<File> {
         if (!rootDir.exists()) return emptyList()
         return rootDir.listFiles { _, name -> name.endsWith(".json") }?.toList() ?: emptyList()
     }
+
+    override fun appendHistory(roomId: String, history: HandHistory) {
+        val file = getHistoryFile(roomId)
+        file.appendText("${json.encodeToString(HandHistory.serializer(), history)}\n")
+    }
+
+    private fun getFile(roomId: String) = File(rootDir, "$roomId.json")
+
+    private fun getHistoryFile(roomId: String) = File(rootDir, "$roomId-history.jsonl")
 }
