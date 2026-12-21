@@ -1,10 +1,12 @@
 package com.aaronchancey.poker
 
 import com.aaronchancey.poker.persistence.FilePersistenceManager
+import com.aaronchancey.poker.plugins.configureRouting
+import com.aaronchancey.poker.plugins.configureSerialization
+import com.aaronchancey.poker.plugins.configureWebSockets
 import com.aaronchancey.poker.room.Lobby
+import com.aaronchancey.poker.room.RoomFileSync
 import com.aaronchancey.poker.room.RoomFileWatcher
-import com.aaronchancey.poker.routes.ConnectionManagerKey
-import com.aaronchancey.poker.routes.LobbyKey
 import com.aaronchancey.poker.shared.message.ClientMessage
 import com.aaronchancey.poker.shared.message.ServerMessage
 import com.aaronchancey.poker.ws.ConnectionManager
@@ -13,15 +15,19 @@ import io.ktor.client.plugins.websocket.receiveDeserialized
 import io.ktor.client.plugins.websocket.sendSerialized
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
+import io.ktor.server.application.install
 import io.ktor.server.testing.testApplication
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.koin.dsl.module
+import org.koin.ktor.plugin.Koin
 
 class WebSocketTest {
 
@@ -34,12 +40,30 @@ class WebSocketTest {
             testApplication {
                 val connectionManager = ConnectionManager()
                 val persistenceManager = FilePersistenceManager(tempDir)
-                val lobby = Lobby(connectionManager, persistenceManager, RoomFileWatcher(persistenceManager))
+                val watcher = RoomFileWatcher(persistenceManager)
+                val lobby = Lobby(
+                    connectionManager = connectionManager,
+                    persistenceManager = persistenceManager,
+                    handHistoryStore = persistenceManager,
+                    roomFileWatcher = watcher,
+                    clock = Clock.System,
+                )
+                val roomFileSync = RoomFileSync(watcher, lobby, connectionManager, persistenceManager)
 
                 application {
-                    attributes.put(LobbyKey, lobby)
-                    attributes.put(ConnectionManagerKey, connectionManager)
-                    module()
+                    install(Koin) {
+                        modules(
+                            module {
+                                single<Clock> { Clock.System }
+                                single { connectionManager }
+                                single { lobby }
+                                single { roomFileSync }
+                            },
+                        )
+                    }
+                    configureSerialization()
+                    configureWebSockets()
+                    configureRouting()
                 }
 
                 val client = createClient {

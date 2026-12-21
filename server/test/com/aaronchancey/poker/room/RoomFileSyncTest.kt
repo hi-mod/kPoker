@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,7 +58,14 @@ class RoomFileSyncTest {
     /** Wires a lobby and a sync that share one watcher on the test [scope]. */
     private fun wire(scope: CoroutineScope) {
         val watcher = RoomFileWatcher(persistenceManager, scope, pollInterval)
-        lobby = Lobby(connectionManager, persistenceManager, watcher)
+        lobby = Lobby(
+            connectionManager = connectionManager,
+            persistenceManager = persistenceManager,
+            handHistoryStore = persistenceManager,
+            roomFileWatcher = watcher,
+            clock = Clock.System,
+            scope = scope,
+        )
         sync = RoomFileSync(watcher, lobby, connectionManager, persistenceManager, scope)
     }
 

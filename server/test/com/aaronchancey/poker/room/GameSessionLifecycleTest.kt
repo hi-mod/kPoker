@@ -9,6 +9,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -42,6 +43,8 @@ class GameSessionLifecycleTest {
             limitType = LimitType.NO_LIMIT,
         ),
         connectionManager = connectionManager,
+        clock = Clock.System,
+        handHistoryStore = mockk(relaxed = true),
         scope = scope,
     )
 

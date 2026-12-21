@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -32,7 +33,13 @@ class LobbyPolicyTest {
         tempDir = Files.createTempDirectory("poker-policy-test").toFile()
         persistenceManager = FilePersistenceManager(tempDir)
         connectionManager = mockk(relaxed = true)
-        lobby = Lobby(connectionManager, persistenceManager, RoomFileWatcher(persistenceManager))
+        lobby = Lobby(
+            connectionManager = connectionManager,
+            persistenceManager = persistenceManager,
+            handHistoryStore = persistenceManager,
+            roomFileWatcher = RoomFileWatcher(persistenceManager),
+            clock = Clock.System,
+        )
     }
 
     @After
@@ -66,7 +73,7 @@ class LobbyPolicyTest {
 
     @Test
     fun `createRoom does not persist a rejected room`() {
-        runCatching {
+        val _ = runCatching {
             lobby.createRoom(
                 roomId = "nlo",
                 roomName = "No-Limit Omaha",
