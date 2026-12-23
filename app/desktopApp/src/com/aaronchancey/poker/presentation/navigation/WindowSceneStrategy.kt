@@ -39,6 +39,6 @@ class WindowSceneStrategy : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         val entry = entries.lastOrNull() ?: return null
         val spec = entry.metadata[WindowKey] ?: return null
-        return WindowScene(entry.contentKey, entry, entries.dropLast(1), spec)
+        return if (entries.size == 1) null else WindowScene(entry.contentKey, entry, entries.dropLast(1), spec)
     }
 }

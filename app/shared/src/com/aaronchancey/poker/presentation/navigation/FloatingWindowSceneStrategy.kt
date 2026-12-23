@@ -1,7 +1,12 @@
 package com.aaronchancey.poker.presentation.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,9 +23,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -28,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,12 +42,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.get
-import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
@@ -54,45 +58,26 @@ private val CascadeStep = 32.dp
 
 /** Shows each entry that has a [WindowSpec] as a window that the user can drag, above the other content. */
 class FloatingWindowSceneStrategy : SceneStrategy<NavKey> {
-    override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
-        val entry = entries.lastOrNull() ?: return null
-        val spec = entry.metadata[WindowKey] ?: return null
-        val below = entries.dropLast(1)
-        // An overlay needs content under it, so the bottom entry is a usual scene.
-        return if (below.isEmpty()) {
-            RootWindowScene(entry.contentKey, entry, spec)
-        } else {
-            FloatingWindowScene(entry.contentKey, entry, below, spec)
-        }
-    }
+    override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>) = entries
+        .takeIf { it.isNotEmpty() && it.all { entry -> entry.metadata[WindowKey] != null } }
+        ?.let(::FloatingWindowScene)
 }
 
-private data class RootWindowScene(
-    override val key: Any,
-    private val entry: NavEntry<NavKey>,
-    private val spec: WindowSpec,
+data class FloatingWindowScene(
+    override val entries: List<NavEntry<NavKey>>,
 ) : Scene<NavKey> {
-    override val entries = listOf(entry)
+    override val key = "floating-windows"
     override val previousEntries = emptyList<NavEntry<NavKey>>()
 
     override val content: @Composable () -> Unit = {
-        FloatingWindow(spec = spec, cascadeIndex = 0) { entry.Content() }
-    }
-}
-
-private data class FloatingWindowScene(
-    override val key: Any,
-    private val entry: NavEntry<NavKey>,
-    override val previousEntries: List<NavEntry<NavKey>>,
-    private val spec: WindowSpec,
-) : OverlayScene<NavKey> {
-    override val entries = listOf(entry)
-    override val overlaidEntries = previousEntries
-
-    override val content: @Composable () -> Unit = {
-        val lifecycleOwner = rememberLifecycleOwner()
-        FloatingWindow(spec = spec, cascadeIndex = previousEntries.size) {
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { entry.Content() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            entries.forEachIndexed { index, entry ->
+                key(entry.contentKey) {
+                    entry.metadata[WindowKey]?.let { spec ->
+                        FloatingWindow(spec = spec, cascadeIndex = index) { entry.Content() }
+                    }
+                }
+            }
         }
     }
 }
@@ -114,13 +99,23 @@ private fun FloatingWindow(
         )
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentOnFocus by rememberUpdatedState(spec.onFocus)
     Surface(
         modifier = Modifier
             .offset {
                 val visible = state.visiblePosition(bounds = bounds, density = this)
                 IntOffset(visible.x.roundToInt(), visible.y.roundToInt())
             }
-            .size(width = min(state.size.width, maxWidth), height = min(state.size.height, maxHeight)),
+            .size(width = min(state.size.width, maxWidth), height = min(state.size.height, maxHeight))
+            .hoverable(interactionSource)
+            .indication(interactionSource, ripple())
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    currentOnFocus()
+                }
+            },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 8.dp,

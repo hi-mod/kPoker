@@ -4,10 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aaronchancey.poker.domain.onSuccess
 import com.aaronchancey.poker.network.RoomClient
+import com.aaronchancey.poker.presentation.navigation.NavRoute
+import com.aaronchancey.poker.presentation.navigation.Navigator
 import com.aaronchancey.poker.presentation.util.SettingKeys
-import com.aaronchancey.poker.window.RoomWindowRequest
 import com.russhwolf.settings.Settings
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,10 +25,10 @@ import kotlinx.coroutines.launch
  * - Saved session restoration on app launch
  * - Room window opening requests
  */
-@OptIn(ExperimentalUuidApi::class)
 class LobbyViewModel(
     private val settings: Settings,
     private val roomClient: RoomClient,
+    private val navigator: Navigator,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LobbyState())
@@ -83,13 +83,13 @@ class LobbyViewModel(
 
         println("[LobbyViewModel] checkSavedRoom: Found saved session - roomName=$savedRoomName, playerName=$savedPlayerName, existingPlayerId=$existingPlayerId, usingPlayerId=$playerId")
 
-        val request = RoomWindowRequest(
-            roomId = savedRoomId,
-            roomName = savedRoomName,
-            playerName = savedPlayerName,
-            playerId = playerId,
+        navigator.open(
+            NavRoute.Room(
+                roomId = savedRoomId,
+                playerName = savedPlayerName,
+                playerId = playerId,
+            ),
         )
-        _state.update { it.copy(openRooms = it.openRooms + request) }
         println("[LobbyViewModel] checkSavedRoom: Added request to openRooms")
     }
 
@@ -108,14 +108,14 @@ class LobbyViewModel(
         // Save player name for convenience
         settings.putString(SettingKeys.KEY_PLAYER_NAME, intent.playerName)
 
-        val request = RoomWindowRequest(
-            roomId = intent.roomId,
-            roomName = intent.roomName,
-            playerName = intent.playerName,
-            playerId = playerId,
+        navigator.open(
+            NavRoute.Room(
+                roomId = intent.roomId,
+                playerName = intent.playerName,
+                playerId = playerId,
+            ),
         )
-        _state.update { it.copy(openRooms = it.openRooms + request) }
-        println("[LobbyViewModel] handleJoinRoom: Added request to openRooms, count=${_state.value.openRooms.size}")
+        println("[LobbyViewModel] handleJoinRoom: Added request to openRooms, count=${navigator.backStack.value.filterIsInstance<NavRoute.Room>().size}")
     }
 
     /**
@@ -123,13 +123,11 @@ class LobbyViewModel(
      * Removes the room from openRooms state.
      */
     private fun handleCloseRoom(roomId: String) {
-        println("[LobbyViewModel] handleCloseRoom: roomId=$roomId, openRooms before=${_state.value.openRooms.map { it.roomId }}")
+        println("[LobbyViewModel] handleCloseRoom: roomId=$roomId, openRooms before=${navigator.backStack.value.filterIsInstance<NavRoute.Room>().map { it.roomId }}")
         settings.remove(SettingKeys.KEY_CURRENT_ROOM_ID)
         settings.remove(SettingKeys.KEY_CURRENT_ROOM_NAME)
-        _state.update { state ->
-            state.copy(openRooms = state.openRooms.filterNot { it.roomId == roomId }.toSet())
-        }
-        println("[LobbyViewModel] handleCloseRoom: Removed room, openRooms after=${_state.value.openRooms.map { it.roomId }}")
+        navigator.close(roomId)
+        println("[LobbyViewModel] handleCloseRoom: Removed room, openRooms after=${navigator.backStack.value.filterIsInstance<NavRoute.Room>().map { it.roomId }}")
     }
 
     /**

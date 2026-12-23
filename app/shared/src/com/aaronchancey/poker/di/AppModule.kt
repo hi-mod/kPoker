@@ -5,6 +5,7 @@ import com.aaronchancey.poker.network.PokerWebSocketClient
 import com.aaronchancey.poker.network.RoomClient
 import com.aaronchancey.poker.presentation.lobby.LobbyViewModel
 import com.aaronchancey.poker.presentation.navigation.NavRoute
+import com.aaronchancey.poker.presentation.navigation.Navigator
 import com.aaronchancey.poker.presentation.room.ActionEvProvider
 import com.aaronchancey.poker.presentation.room.HandDescriptionProvider
 import com.aaronchancey.poker.presentation.room.RoomViewModel
@@ -48,6 +49,7 @@ val appModule = module {
     factory { HandDescriptionProvider() }
     factory { ActionEvProvider() }
 
+    singleOf(::Navigator)
     // Singleton: LobbyViewModel lives for app lifetime and is accessed outside Window scope
     singleOf(::LobbyViewModel)
 

@@ -22,17 +22,18 @@ import org.koin.core.parameter.parametersOf
 
 @Composable
 fun NavigationRoot(
+    navigator: Navigator,
     sceneStrategies: SceneStrategy<NavKey> = SinglePaneSceneStrategy(),
     modifier: Modifier = Modifier,
 ) {
     val lobbyViewModel = koinViewModel<LobbyViewModel>()
     val lobbyState by lobbyViewModel.state.collectAsStateWithLifecycle()
     val closeRoom = { roomId: String -> lobbyViewModel.onIntent(LobbyIntent.CloseRoom(roomId)) }
+    val backStack by navigator.backStack.collectAsStateWithLifecycle()
     NavDisplay(
         modifier = modifier,
-        backStack = listOf<NavKey>(NavRoute.Lobby) +
-            lobbyState.openRooms.map { NavRoute.Room(it.roomId, it.playerName, it.playerId) },
-        onBack = { lobbyState.openRooms.lastOrNull()?.let { closeRoom(it.roomId) } },
+        backStack = backStack,
+        onBack = { (backStack.last() as? NavRoute.Room)?.let { closeRoom(it.roomId) } },
         sceneStrategies = listOf(sceneStrategies),
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
@@ -40,19 +41,17 @@ fun NavigationRoot(
         ),
         entryProvider = entryProvider {
             entry<NavRoute.Lobby>(
-                metadata = if (sceneStrategies is FloatingWindowSceneStrategy) {
+                metadata =
                     metadata {
                         put(
                             WindowKey,
                             WindowSpec(
                                 title = "Lobby",
                                 route = NavRoute.Lobby,
+                                onFocus = { navigator.focus(NavRoute.Lobby) },
                             ),
                         )
-                    }
-                } else {
-                    emptyMap()
-                },
+                    },
             ) {
                 LobbyScreen(state = lobbyState, onIntent = lobbyViewModel::onIntent)
             }
@@ -64,6 +63,7 @@ fun NavigationRoot(
                             WindowSpec(
                                 title = "Room ${room.roomId}",
                                 route = room,
+                                onFocus = { navigator.focus(room) },
                                 onClose = { closeRoom(room.roomId) },
                             ),
                         )

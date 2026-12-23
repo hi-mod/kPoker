@@ -4,4 +4,9 @@ import androidx.navigation3.runtime.NavMetadataKey
 
 object WindowKey : NavMetadataKey<WindowSpec>
 
-data class WindowSpec(val title: String, val route: NavRoute, val onClose: (() -> Unit)? = null)
+data class WindowSpec(
+    val title: String,
+    val route: NavRoute,
+    val onFocus: () -> Unit = {},
+    val onClose: (() -> Unit)? = null,
+)

@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import com.aaronchancey.poker.presentation.navigation.NavigationRoot
+import org.koin.compose.koinInject
 
 /**
  * Single-window App composable for platforms like Android.
@@ -18,6 +19,7 @@ fun App(
     sceneStrategies: SceneStrategy<NavKey> = SinglePaneSceneStrategy(),
 ) = MaterialExpressiveTheme {
     NavigationRoot(
+        navigator = koinInject(),
         sceneStrategies = sceneStrategies,
     )
 }
