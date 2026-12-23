@@ -21,10 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -35,8 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -109,21 +105,22 @@ private fun FloatingWindow(
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val bounds by rememberUpdatedState(Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
-    val titleBar = with(density) { TitleBarHeight.toPx() }
-    var windowSize by remember { mutableStateOf(DpSize(WindowWidth, WindowHeight)) }
-    var position by remember {
+    val state = remember {
         val start = with(density) { (CascadeStep * cascadeIndex).toPx() }
-        mutableStateOf(Offset(start, start))
+        FloatingWindowState(
+            initialPosition = Offset(start, start),
+            titleBarHeight = TitleBarHeight,
+            minSize = DpSize(WindowWidth, WindowHeight),
+        )
     }
 
     Surface(
         modifier = Modifier
             .offset {
-                // Clamp here also, because the browser can become smaller after a drag.
-                val visible = clampWindowPosition(position, bounds, titleBar)
+                val visible = state.visiblePosition(bounds = bounds, density = this)
                 IntOffset(visible.x.roundToInt(), visible.y.roundToInt())
             }
-            .size(width = min(windowSize.width, maxWidth), height = min(windowSize.height, maxHeight)),
+            .size(width = min(state.size.width, maxWidth), height = min(state.size.height, maxHeight)),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 8.dp,
@@ -135,9 +132,11 @@ private fun FloatingWindow(
                     .height(TitleBarHeight)
                     .background(MaterialTheme.colorScheme.primary)
                     .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
+                        detectDragGestures(
+                            onDragStart = { state.startDrag(bounds = bounds, density = this) },
+                        ) { change, dragAmount ->
                             change.consume()
-                            position = clampWindowPosition(position + dragAmount, bounds, titleBar)
+                            state.drag(dragAmount = dragAmount, bounds = bounds, density = this)
                         }
                     }
                     .padding(start = 16.dp),
@@ -168,15 +167,11 @@ private fun FloatingWindow(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .pointerInput(Unit) {
-                            detectDragGestures { change, dragAmount ->
+                            detectDragGestures(
+                                onDragStart = { state.startResize(bounds = bounds, density = this) },
+                            ) { change, dragAmount ->
                                 change.consume()
-                                val visible = clampWindowPosition(position, bounds, titleBar)
-                                val maxWidth = (bounds.width - visible.x).toDp().coerceAtLeast(WindowWidth)
-                                val maxHeight = (bounds.height - visible.y).toDp().coerceAtLeast(WindowHeight)
-                                windowSize = DpSize(
-                                    width = (windowSize.width + dragAmount.x.toDp()).coerceIn(WindowWidth, maxWidth),
-                                    height = (windowSize.height + dragAmount.y.toDp()).coerceIn(WindowHeight, maxHeight),
-                                )
+                                state.resize(dragAmount = dragAmount, bounds = bounds, density = this)
                             }
                         }
                         .scale(scaleX = -1f, scaleY = 1f),
@@ -185,18 +180,6 @@ private fun FloatingWindow(
         }
     }
 }
-
-/**
- * Keeps a window where the user can still drag it.
- *
- * @param position Top left corner that the user asked for, in pixels.
- * @param bounds Size of the area that contains the window.
- * @param titleBar Height of the title bar. At least this much of the window stays in [bounds].
- */
-internal fun clampWindowPosition(position: Offset, bounds: Size, titleBar: Float): Offset = Offset(
-    x = position.x.coerceIn(0f, (bounds.width - titleBar).coerceAtLeast(0f)),
-    y = position.y.coerceIn(0f, (bounds.height - titleBar).coerceAtLeast(0f)),
-)
 
 @Preview
 @Composable
