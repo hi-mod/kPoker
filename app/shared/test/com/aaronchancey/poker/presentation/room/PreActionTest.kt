@@ -3,7 +3,7 @@ package com.aaronchancey.poker.presentation.room
 import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.betting.ActionRequest
 import com.aaronchancey.poker.kpoker.betting.ActionType
-import com.aaronchancey.poker.kpoker.betting.BettingType
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -22,7 +22,7 @@ class PreActionTest {
         minimumRaise = 2.0,
         maximumBet = 100.0,
         amountToCall = amountToCall,
-        bettingType = BettingType.NO_LIMIT,
+        bettingType = LimitType.NO_LIMIT,
     )
 
     // === CHECK ===

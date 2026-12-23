@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,9 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.network.ConnectionState
 import com.aaronchancey.poker.presentation.common.ObserveAsEvents
-import com.aaronchancey.poker.presentation.room.components.LocalTableScale
 import com.aaronchancey.poker.presentation.room.components.RoomControls
-import com.aaronchancey.poker.presentation.room.components.TableScale
 import com.aaronchancey.poker.presentation.sound.SoundManager
 import com.aaronchancey.poker.presentation.sound.SoundPlayer
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +44,6 @@ import org.koin.compose.koinInject
  * @param onDisconnected Callback when the player disconnects (to close window)
  * @param onIntent Handler for user intents
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RoomScreen(
     uiState: RoomUiState,

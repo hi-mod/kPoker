@@ -2,7 +2,7 @@ package com.aaronchancey.poker.presentation.room
 
 import com.aaronchancey.poker.kpoker.betting.ActionRequest
 import com.aaronchancey.poker.kpoker.betting.ActionType
-import com.aaronchancey.poker.kpoker.betting.BettingType
+import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.core.Card
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.kpoker.game.GameVariant
@@ -64,7 +64,7 @@ class ActionEvProviderTest {
         maximumBet = 0.0,
         amountToCall = amountToCall,
         minimumDenomination = 0.5,
-        bettingType = BettingType.NO_LIMIT,
+        bettingType = LimitType.NO_LIMIT,
     )
 
     @Test

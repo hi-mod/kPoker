@@ -15,12 +15,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-// @Preview
-// @Composable
-// fun AppAndroidPreview() {
-//    val settings = SharedPreferencesSettings(
-//        ContextWrapper(null).getSharedPreferences("poker_prefs", MODE_PRIVATE),
-//    )
-//    App(settings = settings)
-// }

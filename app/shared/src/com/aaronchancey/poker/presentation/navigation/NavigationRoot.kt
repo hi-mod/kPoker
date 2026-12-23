@@ -5,89 +5,84 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.metadata
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.SceneStrategy
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
-import androidx.savedstate.serialization.SavedStateConfiguration
-import com.aaronchancey.poker.kpoker.player.PlayerId
 import com.aaronchancey.poker.presentation.lobby.LobbyIntent
 import com.aaronchancey.poker.presentation.lobby.LobbyScreen
 import com.aaronchancey.poker.presentation.lobby.LobbyViewModel
+import com.aaronchancey.poker.presentation.room.RoomParams
+import com.aaronchancey.poker.presentation.room.RoomScreen
 import com.aaronchancey.poker.presentation.room.RoomViewModel
-import com.russhwolf.settings.Settings
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.modules.SerializersModule
-import kotlinx.serialization.modules.polymorphic
 import org.koin.compose.viewmodel.koinViewModel
-
-sealed class Navigation {
-    @Serializable
-    data object Lobby : Navigation(), NavKey
-
-    @Serializable
-    data class Room(val roomId: String, val playerName: String, val playerId: PlayerId) :
-        Navigation(),
-        NavKey
-}
+import org.koin.core.parameter.parametersOf
 
 @Composable
 fun NavigationRoot(
+    sceneStrategies: SceneStrategy<NavKey> = SinglePaneSceneStrategy(),
     modifier: Modifier = Modifier,
-    settings: Settings,
 ) {
-    val backStack = rememberNavBackStack(config, Navigation.Lobby)
+    val lobbyViewModel = koinViewModel<LobbyViewModel>()
+    val lobbyState by lobbyViewModel.state.collectAsStateWithLifecycle()
+    val closeRoom = { roomId: String -> lobbyViewModel.onIntent(LobbyIntent.CloseRoom(roomId)) }
     NavDisplay(
         modifier = modifier,
-        backStack = backStack,
+        backStack = listOf<NavKey>(NavRoute.Lobby) +
+            lobbyState.openRooms.map { NavRoute.Room(it.roomId, it.playerName, it.playerId) },
+        onBack = { lobbyState.openRooms.lastOrNull()?.let { closeRoom(it.roomId) } },
+        sceneStrategies = listOf(sceneStrategies),
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
-            // rememberSceneSetupNavEntryDecorator(),
         ),
-        entryProvider = { key ->
-            when (key) {
-                Navigation.Lobby -> {
-                    NavEntry(key) {
-                        val viewModel = koinViewModel<LobbyViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        println("$key -> $state")
-                        LobbyScreen(
-                            state = state,
-                            onIntent = { intent ->
-                                viewModel.onIntent(intent)
-                                // Also navigate when joining a room (single-window navigation mode)
-                                if (intent is LobbyIntent.JoinRoom) {
-                                    val request = state.openRooms.find { it.roomId == intent.roomId }
-                                    if (request != null) {
-                                        backStack.add(Navigation.Room(request.roomId, request.playerName, request.playerId))
-                                    }
-                                }
-                            },
+        entryProvider = entryProvider {
+            entry<NavRoute.Lobby>(
+                metadata = if (sceneStrategies is FloatingWindowSceneStrategy) {
+                    metadata {
+                        put(
+                            WindowKey,
+                            WindowSpec(
+                                title = "Lobby",
+                                route = NavRoute.Lobby,
+                            ),
                         )
                     }
-                }
-
-                is Navigation.Room -> {
-                    NavEntry(key) { key ->
-                        val navKey = key as Navigation.Room
-                        val viewModel = koinViewModel<RoomViewModel>()
-                        val state by viewModel.uiState.collectAsStateWithLifecycle()
+                } else {
+                    emptyMap()
+                },
+            ) {
+                LobbyScreen(state = lobbyState, onIntent = lobbyViewModel::onIntent)
+            }
+            entry<NavRoute.Room>(
+                metadata = { room ->
+                    metadata {
+                        put(
+                            WindowKey,
+                            WindowSpec(
+                                title = "Room ${room.roomId}",
+                                route = room,
+                                onClose = { closeRoom(room.roomId) },
+                            ),
+                        )
                     }
-                }
-
-                else -> throw RuntimeException("Invalid NavKey")
+                },
+            ) { room ->
+                val viewModel = koinViewModel<RoomViewModel>(
+                    key = room.roomId,
+                    parameters = { parametersOf(RoomParams(room.roomId, room.playerName, room.playerId)) },
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                RoomScreen(
+                    uiState = uiState,
+                    effects = viewModel.effects,
+                    onDisconnected = { closeRoom(room.roomId) },
+                    onIntent = viewModel::onIntent,
+                )
             }
         },
     )
-}
-
-// Creates the required serializing configuration for open polymorphism
-private val config = SavedStateConfiguration {
-    serializersModule = SerializersModule {
-        polymorphic(NavKey::class) {
-            subclass(Navigation.Lobby::class, Navigation.Lobby.serializer())
-        }
-    }
 }
