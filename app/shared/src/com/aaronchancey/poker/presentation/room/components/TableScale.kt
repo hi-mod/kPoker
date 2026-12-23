@@ -4,7 +4,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 
 /**
  * Scale-dependent sizes for responsive poker table layout.
@@ -14,8 +16,8 @@ import androidx.compose.ui.unit.sp
  * to scale correctly across desktop and mobile viewports.
  */
 data class TableScale(
-    /** Fraction of min(width, height) used for card height. */
-    val cardHeightFraction: Float,
+    /** Actual height of the card. */
+    val cardHeight: Dp,
     /** Diameter of individual poker chip circles. */
     val chipSize: Dp,
     /** Font size for chip value text. */
@@ -40,42 +42,35 @@ data class TableScale(
     val isMobile: Boolean,
 ) {
     companion object {
-        /** Desktop/large screen preset — matches current hardcoded values. */
-        val Desktop = TableScale(
-            cardHeightFraction = 0.125f,
-            chipSize = 35.dp,
-            chipTextSize = 15.sp,
-            nameplateTextSize = 16.sp,
-            tablePadding = 16.dp,
-            actionBarMinHeight = 105.dp,
-            betInputWidth = 200.dp,
-            buttonSpacing = 8.dp,
-            holeCardOffset = 8,
-            holeCardRotation = 10f,
-            chipStackOffset = 4.dp,
-            isMobile = false,
-        )
+        private val ReferenceWidth = 700.dp
+        private val ReferenceHeight = 400.dp
+        private val ReferenceCardHeight = 50.dp
+        private const val COMPACT_FACTOR = 0.5f
 
-        /** Mobile/small screen preset — tighter spacing, smaller elements. */
-        val Mobile = TableScale(
-            cardHeightFraction = 0.07f,
-            chipSize = 22.dp,
-            chipTextSize = 9.sp,
-            nameplateTextSize = 10.sp,
-            tablePadding = 8.dp,
-            actionBarMinHeight = 56.dp,
-            betInputWidth = 120.dp,
-            buttonSpacing = 4.dp,
-            holeCardOffset = 5,
-            holeCardRotation = 8f,
-            chipStackOffset = 2.dp,
-            isMobile = true,
-        )
+        /** Calculates sizes that change continuously with a table area of [width] by [height]. */
+        fun forTable(width: Dp, height: Dp): TableScale {
+            val factor = minOf(width / ReferenceWidth, height / ReferenceHeight)
+            // 0 gives the compact sizes. 1 gives the full sizes.
+            val t = ((factor - COMPACT_FACTOR) / (1f - COMPACT_FACTOR)).coerceIn(0f, 1f)
+            return TableScale(
+                cardHeight = ReferenceCardHeight * factor,
+                chipSize = lerp(22.dp, 35.dp, t),
+                chipTextSize = lerp(9.sp, 15.sp, t),
+                nameplateTextSize = lerp(10.sp, 16.sp, t),
+                tablePadding = lerp(8.dp, 16.dp, t),
+                actionBarMinHeight = lerp(56.dp, 105.dp, t),
+                betInputWidth = lerp(120.dp, 200.dp, t),
+                buttonSpacing = lerp(4.dp, 8.dp, t),
+                holeCardOffset = lerp(5, 8, t),
+                holeCardRotation = lerp(8f, 10f, t),
+                chipStackOffset = lerp(2.dp, 4.dp, t),
+                isMobile = factor < 1f,
+            )
+        }
     }
 }
 
 /**
  * CompositionLocal providing the current [TableScale] to descendant composables.
- * Defaults to [TableScale.Desktop] when not explicitly provided.
  */
-val LocalTableScale = compositionLocalOf { TableScale.Desktop }
+val LocalTableScale = compositionLocalOf { TableScale.forTable(width = 800.dp, height = 600.dp) }

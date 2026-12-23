@@ -10,18 +10,14 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aaronchancey.poker.kpoker.core.DealtCard
 import com.aaronchancey.poker.kpoker.player.PlayerState
 import com.aaronchancey.poker.kpoker.player.PlayerStatus
@@ -84,15 +80,9 @@ private fun BoxScope.PlayerNameplate(
 /**
  * Displays the player's hole cards with a slight fan effect.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun HoleCards(hand: List<DealtCard>) {
     val scale = LocalTableScale.current
-    val windowInfo = LocalWindowInfo.current
-    val windowSize = windowInfo.containerSize
-    val cardHeight = remember(windowSize, scale) {
-        minOf(windowSize.width, windowSize.height) * scale.cardHeightFraction
-    }
 
     Box {
         hand.forEachIndexed { index, card ->
@@ -101,7 +91,7 @@ private fun HoleCards(hand: List<DealtCard>) {
                     modifier = Modifier
                         .offset { IntOffset(x = index * scale.holeCardOffset, y = 0) }
                         .graphicsLayer { rotationZ = index * scale.holeCardRotation }
-                        .requiredHeight(cardHeight.dp),
+                        .requiredHeight(scale.cardHeight),
                     dealtCard = card,
                 )
             }

@@ -12,9 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.core.DealtCard
 import com.aaronchancey.poker.kpoker.player.Seat
 
@@ -28,11 +26,6 @@ fun AnimateDeal(
     onAnimatedComplete: () -> Unit = {},
 ) {
     val scale = LocalTableScale.current
-    val windowInfo = LocalWindowInfo.current
-    val windowSize = windowInfo.containerSize
-    val cardHeight = remember(windowSize, scale) {
-        minOf(windowSize.width, windowSize.height) * scale.cardHeightFraction
-    }
     val dealProgress = remember { Animatable(0f) }
     var currentCardIndex by remember { mutableIntStateOf(0) }
 
@@ -49,7 +42,7 @@ fun AnimateDeal(
 
     if (dealCards > 0) {
         occupiedSeats.forEach { seat ->
-            val (targetX, targetY) = ellipse.positionForSeat(seat.number)
+            val [targetX, targetY] = ellipse.positionForSeat(seat.number)
 
             // Render previously dealt cards at their final seat position with fan layout
             for (cardIndex in 0 until currentCardIndex) {
@@ -61,7 +54,7 @@ fun AnimateDeal(
                                 translationX = cardIndex * scale.holeCardOffset.toFloat()
                                 rotationZ = cardIndex * scale.holeCardRotation
                             }
-                            .requiredHeight(cardHeight.dp),
+                            .requiredHeight(scale.cardHeight),
                         dealtCard = dealtCard,
                     )
                 }
@@ -86,7 +79,7 @@ fun AnimateDeal(
                             translationX = currentCardIndex * scale.holeCardOffset.toFloat() * progress
                             cameraDistance = 12f * density
                         }
-                        .requiredHeight(cardHeight.dp),
+                        .requiredHeight(scale.cardHeight),
                     dealtCard = if (showFace) dealtCard else null,
                 )
             }

@@ -69,7 +69,7 @@ fun PokerTableScene(
             .background(color = Color.Green),
     ) {
         val scale = remember(maxWidth, maxHeight) {
-            if (maxWidth < 700.dp || maxHeight < 400.dp) TableScale.Mobile else TableScale.Desktop
+            TableScale.forTable(maxWidth, maxHeight)
         }
 
         // Provide scale to all descendant composables
@@ -145,9 +145,9 @@ private fun BoxWithConstraintsScope.TableContent(
     }
 
     // Calculate pot center for animations
-    val potCenterY = measurements?.let { m ->
+    val potCenterY = measurements?.let { (val columnHeight, val chipOffsetInColumn, val chipHeight) ->
         with(density) {
-            maxHeight / 2 + (m.chipOffsetInColumn + m.chipHeight / 2 - m.columnHeight / 2).toDp()
+            maxHeight / 2 + (chipOffsetInColumn + chipHeight / 2 - columnHeight / 2).toDp()
         }
     } ?: (maxHeight / 2)
     val potCenter = tableCenterX to potCenterY
@@ -163,7 +163,7 @@ private fun BoxWithConstraintsScope.TableContent(
 
     // Antes at seats (before animation starts)
     chipAnimationState.antesAtSeats.forEach { ante ->
-        val (chipX, chipY) = ellipse.positionForSeat(ante.seatNumber, scaleFactor = 0.5f)
+        val [chipX, chipY] = ellipse.positionForSeat(ante.seatNumber, scaleFactor = 0.5f)
         WagerChips(
             wager = ante.amount,
             chipOffsetX = chipX,
@@ -222,7 +222,7 @@ private fun BoxWithConstraintsScope.ShowPlayers(
     onTakeSeat: (Int) -> Unit,
 ) = gameState.table.seats.forEach { seat ->
     key(seat.number) {
-        val (playerX, playerY) = ellipse.positionForSeat(seat.number)
+        val [playerX, playerY] = ellipse.positionForSeat(seat.number)
 
         LayoutCenteredAt(x = playerX, y = playerY) {
             SeatSlot(
@@ -237,7 +237,7 @@ private fun BoxWithConstraintsScope.ShowPlayers(
 
         val currentBet = seat.playerState?.currentBet ?: 0.0
         if (currentBet > 0.0) {
-            val (chipX, chipY) = ellipse.positionForSeat(seat.number, scaleFactor = 0.5f)
+            val [chipX, chipY] = ellipse.positionForSeat(seat.number, scaleFactor = 0.5f)
             WagerChips(
                 wager = currentBet,
                 chipOffsetX = chipX,
@@ -247,7 +247,7 @@ private fun BoxWithConstraintsScope.ShowPlayers(
 
         if (seat.number == gameState.dealerSeatNumber) {
             val buttonSize = minOf(maxWidth, maxHeight) / 18
-            val (dealerX, dealerY) = ellipse.positionForSeat(seat.number, scaleFactor = 0.72f)
+            val [dealerX, dealerY] = ellipse.positionForSeat(seat.number, scaleFactor = 0.72f)
             LayoutCenteredAt(x = dealerX, y = dealerY) {
                 DealerButton(size = buttonSize)
             }
