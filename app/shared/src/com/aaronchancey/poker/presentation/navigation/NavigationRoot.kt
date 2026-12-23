@@ -15,7 +15,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.aaronchancey.poker.presentation.lobby.LobbyIntent
 import com.aaronchancey.poker.presentation.lobby.LobbyScreen
 import com.aaronchancey.poker.presentation.lobby.LobbyViewModel
-import com.aaronchancey.poker.presentation.room.RoomParams
 import com.aaronchancey.poker.presentation.room.RoomScreen
 import com.aaronchancey.poker.presentation.room.RoomViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -73,7 +72,7 @@ fun NavigationRoot(
             ) { room ->
                 val viewModel = koinViewModel<RoomViewModel>(
                     key = room.roomId,
-                    parameters = { parametersOf(RoomParams(room.roomId, room.playerName, room.playerId)) },
+                    parameters = { parametersOf(NavRoute.Room(room.roomId, room.playerName, room.playerId)) },
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 RoomScreen(

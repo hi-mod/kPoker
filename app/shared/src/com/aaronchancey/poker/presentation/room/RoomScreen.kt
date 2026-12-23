@@ -37,7 +37,7 @@ import org.koin.compose.koinInject
  * - Notifying when disconnected
  *
  * Room joining is handled automatically by [RoomViewModel] when its
- * uiState is collected, using [RoomParams] passed via construction.
+ * uiState is collected, using [com.aaronchancey.poker.presentation.navigation.NavRoute.Room] passed via construction.
  *
  * @param uiState Current UI state from ViewModel
  * @param effects Side effects flow from ViewModel

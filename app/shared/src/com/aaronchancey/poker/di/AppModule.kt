@@ -4,9 +4,9 @@ import com.aaronchancey.poker.network.PokerRepository
 import com.aaronchancey.poker.network.PokerWebSocketClient
 import com.aaronchancey.poker.network.RoomClient
 import com.aaronchancey.poker.presentation.lobby.LobbyViewModel
+import com.aaronchancey.poker.presentation.navigation.NavRoute
 import com.aaronchancey.poker.presentation.room.ActionEvProvider
 import com.aaronchancey.poker.presentation.room.HandDescriptionProvider
-import com.aaronchancey.poker.presentation.room.RoomParams
 import com.aaronchancey.poker.presentation.room.RoomViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -52,7 +52,7 @@ val appModule = module {
     singleOf(::LobbyViewModel)
 
     // RoomViewModel requires RoomParams passed via parametersOf()
-    viewModel { (params: RoomParams) ->
+    viewModel { [params: NavRoute.Room] ->
         RoomViewModel(
             params = params,
             settings = get(),

@@ -13,13 +13,17 @@ import com.aaronchancey.poker.kpoker.game.GamePhase
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.network.ConnectionState
 import com.aaronchancey.poker.network.PokerRepository
+import com.aaronchancey.poker.presentation.navigation.NavRoute
 import com.aaronchancey.poker.presentation.util.SettingKeys.KEY_CURRENT_ROOM_ID
 import com.aaronchancey.poker.presentation.util.SettingKeys.KEY_CURRENT_ROOM_NAME
 import com.aaronchancey.poker.presentation.util.SettingKeys.KEY_PLAYER_ID
 import com.aaronchancey.poker.presentation.util.SettingKeys.KEY_PLAYER_NAME
 import com.russhwolf.settings.Settings
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -60,7 +64,7 @@ private data class LocalUiState(
  * - Hand evaluation display
  */
 class RoomViewModel(
-    private val params: RoomParams,
+    private val params: NavRoute.Room,
     private val settings: Settings,
     private val repository: PokerRepository,
     private val handDescriptionProvider: HandDescriptionProvider,
@@ -214,7 +218,7 @@ class RoomViewModel(
                     ?.toMap() ?: emptyMap()
 
                 // Find bets that existed before but are now zero (cleared)
-                val clearedBets = previousBets.filter { (seat, _) ->
+                val clearedBets = previousBets.filter { [seat, _] ->
                     currentBets[seat] == null || currentBets[seat] == 0.0
                 }
                 val currentWinners = gameState?.winners ?: emptyList()
@@ -231,7 +235,7 @@ class RoomViewModel(
 
                     winnersJustDeclared && gameState != null -> {
                         // Brief delay to let bet animations finish first
-                        delay(300)
+                        delay(300.milliseconds)
 
                         val winnings = currentWinners.mapNotNull { winner ->
                             gameState.table.getPlayerSeat(winner.playerId)?.number?.let { seat ->
@@ -269,12 +273,11 @@ class RoomViewModel(
             }
             .distinctUntilChanged()
             .collect {
-                val session = repository.session.value
-                val playerId = session.playerId ?: params.playerId
+                (val playerId, val gameState, val availableActions) = repository.session.value
                 val actionEv = actionEvProvider.getActionEv(
-                    gameState = session.gameState,
+                    gameState = gameState,
                     playerId = playerId,
-                    availableActions = session.availableActions,
+                    availableActions = availableActions,
                 )
                 localState.update { it.copy(actionEv = actionEv) }
             }
@@ -313,7 +316,7 @@ class RoomViewModel(
                         _effects.emit(RoomEffect.ShowAntesAtSeats(antesToAnimate))
 
                         // Wait 300ms then animate to pot
-                        delay(300)
+                        delay(300.milliseconds)
                         _effects.emit(RoomEffect.AnimateChipsToPot(antesToAnimate))
                     }
                 }
@@ -351,6 +354,9 @@ class RoomViewModel(
                 saveSession(params.roomId, params.playerName)
                 println("[RoomViewModel] joinRoom: Successfully joined room")
             } catch (e: Exception) {
+                if (e is CancellationException) {
+                    ensureActive()
+                }
                 println("[RoomViewModel] joinRoom: FAILED - ${e::class.simpleName}: ${e.message}")
                 localState.update { it.copy(error = "Failed to join room: ${e.message}") }
             } finally {
@@ -459,9 +465,7 @@ class RoomViewModel(
     }
 
     private fun handleSelectPreAction(preAction: PreActionType?) {
-        val session = repository.session.value
-        val gameState = session.gameState
-        val playerId = session.playerId
+        (val playerId, val gameState) = repository.session.value
 
         // Snapshot the amount-to-call at selection time for CALL invalidation.
         // This is what the player would currently need to put in to call.
