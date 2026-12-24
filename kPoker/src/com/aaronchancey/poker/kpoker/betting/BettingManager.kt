@@ -24,6 +24,7 @@ class BettingManager(
      *
      * The function offers ALL_IN only when the stack is more than the amount to call and
      * another player in the hand still has uncommitted chips to contest it.
+     * The [BettingRules] must also offer it. Fixed-limit games offer only a short all-in.
      * If the stack covers only the call, the player uses CALL for the full stack.
      *
      * @param game the current game state. It supplies the players in the hand for the all-in rule.
@@ -66,13 +67,14 @@ class BettingManager(
             }
 
             // Raise if there's a bet and player has enough chips
-            if (currentBet > 0 && playerState.chips > amountToCall) {
+            if (currentBet > 0 && playerState.chips >= currentBet + minRaise) {
                 add(ActionType.RAISE)
             }
 
             // All-in is a raise. Offer it only when another player in the hand still has
             // uncommitted chips to contest it. A stack that only covers the call uses CALL.
             if (playerState.chips > amountToCall &&
+                bettingRules.offersAllIn(playerState, betLimits) &&
                 game.playersInHand.any { it.player.id != playerState.player.id && it.chips > 0 }
             ) {
                 add(ActionType.ALL_IN)
@@ -85,7 +87,7 @@ class BettingManager(
             minimumDenomination = structure.minDenomination,
             minimumBet = betLimits.minBet,
             minimumRaise = minOf(minRaise, playerState.chips),
-            maximumBet = minOf(betLimits.maxBet, playerState.chips),
+            maximumBet = minOf(betLimits.maxBet, playerState.chips + playerState.currentBet),
             amountToCall = minOf(amountToCall, playerState.chips),
             bettingType = structure.limitType,
         )
@@ -119,16 +121,17 @@ class BettingManager(
             }
 
             is Action.Raise -> {
-                val toCall = currentBet - playerState.currentBet
                 val isValidDenomination = isValidDenomination(action.amount)
-                val totalBetAmount = action.amount + toCall
                 action.amount >= minRaise - CHIP_EPSILON &&
                     action.totalBet >= currentBet + minRaise - CHIP_EPSILON &&
-                    bettingRules.validateBetAmount(totalBetAmount, betLimits, isRaise = true) &&
+                    bettingRules.validateBetAmount(action.totalBet, betLimits, isRaise = true) &&
                     isValidDenomination
             }
 
-            is Action.AllIn -> action.amount >= playerState.chips - CHIP_EPSILON && action.amount <= playerState.chips + CHIP_EPSILON
+            is Action.AllIn ->
+                action.amount >= playerState.chips - CHIP_EPSILON &&
+                    action.amount <= playerState.chips + CHIP_EPSILON &&
+                    bettingRules.permitsAllIn(playerState, betLimits)
 
             is Action.PostBlind -> action.amount <= playerState.chips + CHIP_EPSILON
 

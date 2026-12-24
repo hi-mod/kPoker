@@ -27,9 +27,12 @@ import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.betting.Action
 import com.aaronchancey.poker.kpoker.betting.ActionRequest
 import com.aaronchancey.poker.kpoker.betting.ActionType
-import com.aaronchancey.poker.kpoker.betting.LimitType
 import com.aaronchancey.poker.kpoker.betting.ShowdownActionType
 import com.aaronchancey.poker.kpoker.betting.ShowdownRequest
+import com.aaronchancey.poker.kpoker.betting.calculateInitialBetAmount
+import com.aaronchancey.poker.kpoker.betting.calculateMinBetOrRaise
+import com.aaronchancey.poker.kpoker.betting.createAction
+import com.aaronchancey.poker.kpoker.betting.isAllInCappedAtPot
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.kpoker.player.PlayerId
 import com.aaronchancey.poker.kpoker.player.PlayerState
@@ -74,7 +77,6 @@ internal fun PlayerActions(
 
     ActionButtons(
         modifier = modifier,
-        playerId = playerState.player.id,
         playerChips = playerState.chips,
         availableActions = actions,
         isLoading = uiState.isLoading,
@@ -85,14 +87,13 @@ internal fun PlayerActions(
 @Composable
 private fun ActionButtons(
     modifier: Modifier,
-    playerId: PlayerId,
     playerChips: ChipAmount,
     availableActions: ActionRequest,
     isLoading: Boolean,
     onIntent: (RoomIntent) -> Unit,
 ) {
     var betAmount by remember(availableActions) {
-        mutableDoubleStateOf(calculateInitialBetAmount(availableActions))
+        mutableDoubleStateOf(availableActions.calculateInitialBetAmount())
     }
 
     val sizes = LocalControlSizes.current
@@ -102,7 +103,6 @@ private fun ActionButtons(
     ) {
         availableActions.validActions.forEach { actionType ->
             ActionButton(
-                playerId = playerId,
                 playerChips = playerChips,
                 actionType = actionType,
                 availableActions = availableActions,
@@ -114,7 +114,7 @@ private fun ActionButtons(
             if (actionType.isVariableAmount()) {
                 BetAmountInput(
                     minDenomination = availableActions.minimumDenomination,
-                    rangeStart = calculateMinBetOrRaise(availableActions),
+                    rangeStart = availableActions.calculateMinBetOrRaise(),
                     maximumBet = availableActions.maximumBet,
                     currentAmount = betAmount,
                     onAmountChange = { betAmount = it },
@@ -126,7 +126,6 @@ private fun ActionButtons(
 
 @Composable
 private fun ActionButton(
-    playerId: PlayerId,
     playerChips: ChipAmount,
     actionType: ActionType,
     availableActions: ActionRequest,
@@ -135,11 +134,9 @@ private fun ActionButton(
     onIntent: (RoomIntent) -> Unit,
 ) = Button(
     onClick = {
-        val action = createAction(
-            playerId = playerId,
-            playerChips = playerChips,
+        val action = availableActions.createAction(
             actionType = actionType,
-            availableActions = availableActions,
+            playerChips = playerChips,
             betAmount = betAmount,
         )
         onIntent(RoomIntent.PerformAction(action))
@@ -153,9 +150,7 @@ private fun ActionButton(
         ActionType.BET -> Res.string.wagerActionBet
         ActionType.RAISE -> Res.string.wagerActionRaise
         ActionType.ALL_IN -> {
-            val isPotLimitCapped = availableActions.bettingType == LimitType.POT_LIMIT &&
-                availableActions.maximumBet < playerChips
-            if (isPotLimitCapped) Res.string.wagerActionPot else Res.string.wagerActionAllIn
+            if (availableActions.isAllInCappedAtPot(playerChips)) Res.string.wagerActionPot else Res.string.wagerActionAllIn
         }
     }
     Text(stringResource(stringRes))
@@ -254,43 +249,3 @@ internal fun Showdown(
 }
 
 private fun ActionType.isVariableAmount(): Boolean = this == ActionType.BET || this == ActionType.RAISE
-
-private fun calculateInitialBetAmount(availableActions: ActionRequest): ChipAmount {
-    val minimum = calculateMinBetOrRaise(availableActions)
-    return minOf(minimum, availableActions.maximumBet)
-}
-
-private fun calculateMinBetOrRaise(availableActions: ActionRequest): ChipAmount {
-    val isBet = ActionType.BET in availableActions.validActions
-    return if (isBet) availableActions.minimumBet else availableActions.minimumBet + availableActions.minimumRaise
-}
-
-private fun createAction(
-    playerId: PlayerId,
-    playerChips: ChipAmount,
-    actionType: ActionType,
-    availableActions: ActionRequest,
-    betAmount: ChipAmount,
-): Action = when (actionType) {
-    ActionType.FOLD -> Action.Fold(playerId)
-    ActionType.CHECK -> Action.Check(playerId)
-    ActionType.CALL -> Action.Call(playerId, availableActions.amountToCall)
-    ActionType.BET -> Action.Bet(playerId, betAmount)
-    ActionType.RAISE -> Action.Raise(playerId, betAmount - availableActions.amountToCall, betAmount)
-    ActionType.ALL_IN -> {
-        val isPotBet = availableActions.bettingType == LimitType.POT_LIMIT &&
-            availableActions.maximumBet < playerChips
-        if (isPotBet) {
-            // Betting the pot, not actually going all-in
-            val potAmount = availableActions.maximumBet
-            if (ActionType.BET in availableActions.validActions) {
-                Action.Bet(playerId, potAmount)
-            } else {
-                val raiseAmount = potAmount - availableActions.amountToCall
-                Action.Raise(playerId, raiseAmount, potAmount)
-            }
-        } else {
-            Action.AllIn(playerId, playerChips)
-        }
-    }
-}

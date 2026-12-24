@@ -27,6 +27,25 @@ interface BettingRules {
         limits: BetLimits,
         isRaise: Boolean,
     ): Boolean
+
+    /**
+     * Returns true if the player can put the full stack in the pot.
+     *
+     * @param playerState The player who acts
+     * @param limits The calculated bet limits for the current situation
+     */
+    fun permitsAllIn(playerState: PlayerState, limits: BetLimits): Boolean = true
+
+    /**
+     * Returns true if the engine offers [ActionType.ALL_IN] to the player.
+     *
+     * This can be true when [permitsAllIn] is false. In pot-limit games, the client converts
+     * the selection to a bet or a raise of the pot.
+     *
+     * @param playerState The player who acts
+     * @param limits The calculated bet limits for the current situation
+     */
+    fun offersAllIn(playerState: PlayerState, limits: BetLimits): Boolean = permitsAllIn(playerState, limits)
 }
 
 data class BetLimits(

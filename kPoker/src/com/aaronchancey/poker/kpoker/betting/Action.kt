@@ -140,3 +140,59 @@ data class ShowdownRequest(
     val isLastPlayerStanding: Boolean = false,
     val timeLimit: Duration = 15.seconds,
 )
+
+/**
+ * Creates the [Action] that the engine expects when the player selects [actionType].
+ *
+ * In pot-limit games, [ActionType.ALL_IN] becomes a bet or a raise of the pot when the pot limit
+ * prevents an all-in. See [isAllInCappedAtPot].
+ *
+ * @param actionType the action that the player selected.
+ * @param playerChips the chips in the stack of the player.
+ * @param betAmount the new total bet of the player. Only [ActionType.BET] and [ActionType.RAISE] use it.
+ */
+fun ActionRequest.createAction(
+    actionType: ActionType,
+    playerChips: ChipAmount,
+    betAmount: ChipAmount,
+): Action = when (actionType) {
+    ActionType.FOLD -> Action.Fold(playerId)
+    ActionType.CHECK -> Action.Check(playerId)
+    ActionType.CALL -> Action.Call(playerId, amountToCall)
+    ActionType.BET -> Action.Bet(playerId, betAmount)
+    ActionType.RAISE -> raiseTo(betAmount)
+    ActionType.ALL_IN -> when {
+        !isAllInCappedAtPot(playerChips) -> Action.AllIn(playerId, playerChips)
+        ActionType.BET in validActions -> Action.Bet(playerId, maximumBet)
+        else -> raiseTo(maximumBet)
+    }
+}
+
+/**
+ * Returns true if the pot limit prevents an all-in, so that [ActionType.ALL_IN] means a pot bet.
+ *
+ * [ActionRequest.maximumBet] is a total bet. The function thus compares it with the stack plus the
+ * chips that the player already has in the round.
+ *
+ * @param playerChips the chips in the stack of the player.
+ */
+fun ActionRequest.isAllInCappedAtPot(playerChips: ChipAmount): Boolean {
+    val chipsInRound = if (ActionType.BET in validActions) 0.0 else minimumBet - amountToCall
+    return bettingType == LimitType.POT_LIMIT && maximumBet < playerChips + chipsInRound - CHIP_EPSILON
+}
+
+/** Creates a raise to [totalBet]. When the player faces a bet, [ActionRequest.minimumBet] is the current bet. */
+private fun ActionRequest.raiseTo(totalBet: ChipAmount) = Action.Raise(
+    playerId = playerId,
+    amount = totalBet - minimumBet,
+    totalBet = totalBet,
+)
+
+/** Returns the first amount to show in the bet input: the minimum bet or raise, but not more than the maximum bet. */
+fun ActionRequest.calculateInitialBetAmount(): ChipAmount = minOf(calculateMinBetOrRaise(), maximumBet)
+
+/** Returns the smallest total bet that the rules permit: the minimum bet, or the current bet plus the minimum raise. */
+fun ActionRequest.calculateMinBetOrRaise(): ChipAmount {
+    val isBet = ActionType.BET in validActions
+    return if (isBet) minimumBet else minimumBet + minimumRaise
+}

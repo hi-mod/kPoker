@@ -20,8 +20,8 @@ class LimitRules(private val structure: BettingStructure) : BettingRules {
     ): BetLimits {
         val fixedBetSize = structure.minBet
         return BetLimits(
-            minBet = fixedBetSize,
-            maxBet = fixedBetSize, // In limit, min == max (fixed sizing)
+            minBet = if (currentBet > 0.0) currentBet else fixedBetSize,
+            maxBet = currentBet + fixedBetSize, // The only legal total for a bet or a raise
             minRaise = fixedBetSize,
         )
     }
@@ -31,8 +31,14 @@ class LimitRules(private val structure: BettingStructure) : BettingRules {
         limits: BetLimits,
         isRaise: Boolean,
     ): Boolean {
-        // In limit poker, bets must be exactly the fixed amount
-        // The only exception is all-in when short-stacked (handled by caller)
-        return kotlin.math.abs(amount - limits.minBet) < CHIP_EPSILON
+        // A bet or a raise must be exactly one fixed bet more than the current bet.
+        // The only exception is a short all-in. See permitsAllIn.
+        return kotlin.math.abs(amount - limits.maxBet) < CHIP_EPSILON
     }
+
+    /** Permits an all-in only when the stack does not go above the fixed bet. */
+    override fun permitsAllIn(
+        playerState: PlayerState,
+        limits: BetLimits,
+    ): Boolean = playerState.currentBet + playerState.chips <= limits.maxBet + CHIP_EPSILON
 }
