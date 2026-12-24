@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.core.Card
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 
@@ -46,6 +45,7 @@ fun TableCenter(
     rake: ChipAmount,
     onMeasured: (TableCenterMeasurements) -> Unit,
 ) {
+    val scale = LocalTableScale.current
     var columnHeight = 0f
     var chipOffsetInColumn = 0f
     var chipHeight = 0f
@@ -68,13 +68,13 @@ fun TableCenter(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CommunityCards(communityCards = communityCards)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(scale.spacing))
         Row {
             ChipStacks(
                 label = "Rake",
                 wager = rake,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(scale.spacing))
             ChipStacks(
                 modifier = Modifier.onGloballyPositioned { coords ->
                     chipOffsetInColumn = coords.positionInParent().y

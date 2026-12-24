@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.presentation.common.ObserveAsEvents
 import com.aaronchancey.poker.presentation.room.LocalRoomEffects
@@ -124,8 +123,8 @@ private fun BoxWithConstraintsScope.TableContent(
 
     val density = LocalDensity.current
     var measurements by remember { mutableStateOf<TableCenterMeasurements?>(null) }
-    val tableCenterX = maxWidth / 2 - 8.dp
-    val tableCenterY = maxHeight / 2 - 8.dp
+    val tableCenterX = maxWidth / 2 - scale.spacing
+    val tableCenterY = maxHeight / 2 - scale.spacing
 
     // Community cards and pot display
     LayoutCenteredAt(x = tableCenterX, y = maxHeight / 2) {

@@ -18,11 +18,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.network.ConnectionState
 import com.aaronchancey.poker.presentation.common.ObserveAsEvents
+import com.aaronchancey.poker.presentation.room.components.ControlSizes
+import com.aaronchancey.poker.presentation.room.components.LocalControlSizes
 import com.aaronchancey.poker.presentation.room.components.RoomControls
 import com.aaronchancey.poker.presentation.sound.SoundManager
 import com.aaronchancey.poker.presentation.sound.SoundPlayer
@@ -82,8 +86,8 @@ fun RoomScreen(
     // Provide effects flow to composition tree for local observation
     CompositionLocalProvider(LocalRoomEffects provides effects) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isMobile = maxWidth < 700.dp || maxHeight < 400.dp
-            val outerPadding = if (isMobile) 4.dp else 16.dp
+            // The padding shrinks continuously, so the table size does not jump during a resize.
+            val outerPadding = (minOf(maxWidth / 700, maxHeight / 400) * 16).coerceIn(4.dp, 16.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -153,27 +157,30 @@ private fun RoomGameScreen(
     onIntent: (RoomIntent) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val isMobile = maxWidth < 700.dp || maxHeight < 400.dp
+        // The first size selects the layout. A change during a resize would make the table size jump.
+        val controlSizes = remember { ControlSizes.forRoom(width = maxWidth, height = maxHeight) }
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (!isMobile) {
-                uiState.roomInfo?.let { room ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Hand No: ${uiState.gameState?.handNumber ?: "N/A"}")
-                        Text("Blinds: ${room.smallBlind}/${room.bigBlind}")
+        CompositionLocalProvider(LocalControlSizes provides controlSizes) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!controlSizes.isCompact) {
+                    uiState.roomInfo?.let { room ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Hand No: ${uiState.gameState?.handNumber ?: "N/A"}")
+                            Text("Blinds: ${room.smallBlind}/${room.bigBlind}")
+                        }
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
 
-            RoomControls(
-                isMobile = isMobile,
-                uiState = uiState,
-                onIntent = onIntent,
-            )
+                RoomControls(
+                    isMobile = controlSizes.isCompact,
+                    uiState = uiState,
+                    onIntent = onIntent,
+                )
+            }
         }
     }
 }

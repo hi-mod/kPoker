@@ -95,10 +95,10 @@ private fun ActionButtons(
         mutableDoubleStateOf(calculateInitialBetAmount(availableActions))
     }
 
-    val scale = LocalTableScale.current
+    val sizes = LocalControlSizes.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(scale.buttonSpacing),
+        horizontalArrangement = Arrangement.spacedBy(sizes.buttonSpacing),
     ) {
         availableActions.validActions.forEach { actionType ->
             ActionButton(
@@ -190,9 +190,9 @@ private fun BetAmountInput(
         }
     }
 
-    val scale = LocalTableScale.current
+    val sizes = LocalControlSizes.current
     TextField(
-        modifier = Modifier.widthIn(max = scale.betInputWidth),
+        modifier = Modifier.widthIn(max = sizes.betInputWidth),
         state = textFieldState,
         label = { Text("Amount") },
         lineLimits = TextFieldLineLimits.SingleLine,
@@ -210,9 +210,9 @@ private fun BetAmountInput(
             onAmountChange(snapped)
         },
         modifier = Modifier.sizeIn(
-            minWidth = scale.betInputWidth,
+            minWidth = sizes.betInputWidth,
             minHeight = 25.dp,
-            maxWidth = scale.betInputWidth,
+            maxWidth = sizes.betInputWidth,
             maxHeight = 25.dp,
         ),
     )
@@ -225,10 +225,10 @@ internal fun Showdown(
     showdownRequest: ShowdownRequest,
     onIntent: (RoomIntent) -> Unit,
 ) {
-    val scale = LocalTableScale.current
+    val sizes = LocalControlSizes.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(scale.buttonSpacing),
+        horizontalArrangement = Arrangement.spacedBy(sizes.buttonSpacing),
     ) {
         showdownRequest.validActions.forEach { actionType ->
             Button(onClick = {

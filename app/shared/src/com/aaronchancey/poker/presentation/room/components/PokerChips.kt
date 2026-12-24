@@ -33,9 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aaronchancey.poker.kpoker.player.ChipAmount
 import com.aaronchancey.poker.presentation.room.AnimatingBet
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -57,12 +57,12 @@ fun ChipStacks(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(scale.spacing),
     ) {
         val chipStacks = remember(wager) { buildChipStacks(wager) }
 
         Row {
-            chipStacks.forEach { (chipValue, count) ->
+            chipStacks.forEach { [chipValue, count] ->
                 key(chipValue) {
                     Box {
                         repeat(count) { chipIndex ->
@@ -78,7 +78,7 @@ fun ChipStacks(
         }
         Text(
             text = if (label.isNotEmpty()) "$label: $wager" else "$wager",
-            fontSize = 12.sp,
+            fontSize = scale.chipTextSize,
         )
     }
 }
@@ -130,14 +130,14 @@ fun AnimatingChipStacks(
             val seatPos = getSeatPosition(animatingBet.seatNumber)
 
             // Swap start/end based on direction
-            val (startX, startY) = if (fromPot) potCenter else seatPos
-            val (endX, endY) = if (fromPot) seatPos else potCenter
+            val [startX, startY] = if (fromPot) potCenter else seatPos
+            val [endX, endY] = if (fromPot) seatPos else potCenter
 
             var animationStarted by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
                 animationStarted = true
-                delay(400) // Animation duration
+                delay(400.milliseconds) // Animation duration
                 onAnimationComplete(animatingBet.seatNumber)
             }
 
@@ -164,19 +164,19 @@ private fun PokerChip(
     value: Double = 0.0,
 ) {
     val scale = LocalTableScale.current
-    val chipSizeValue = scale.chipSize.value
-    val gradient = Brush.radialGradient(
-        colors = listOf(colors[value] ?: Color.White, Color.DarkGray),
-        radius = chipSizeValue,
-    )
 
     Box(
         modifier = modifier
             .size(scale.chipSize)
-            .padding(2.dp),
+            .padding(scale.chipPadding),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(brush = gradient)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(colors[value] ?: Color.White, Color.DarkGray),
+                    radius = scale.chipSize.toPx(),
+                ),
+            )
             val strokeWidth = size.minDimension / 10
             val halfStrokeWidth = strokeWidth / 2
             val bandColors = listOf(Color.White, Color.Black)

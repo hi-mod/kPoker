@@ -1,5 +1,6 @@
 package com.aaronchancey.poker.presentation.room.components
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,12 +36,14 @@ fun SeatSlot(
             player = playerState,
         )
     } else if (!isLocalPlayerSeated) {
+        val scale = LocalTableScale.current
         Button(
             modifier = modifier,
             onClick = { onTakeSeat(seatNumber) },
             enabled = !isLoading,
+            contentPadding = PaddingValues(horizontal = scale.spacing * 2, vertical = scale.spacing),
         ) {
-            Text("Take Seat $seatNumber")
+            Text(text = "Take Seat $seatNumber", fontSize = scale.nameplateTextSize)
         }
     }
     // Empty seats show nothing when local player is already seated

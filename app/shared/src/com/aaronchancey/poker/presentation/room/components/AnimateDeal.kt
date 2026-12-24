@@ -51,8 +51,8 @@ fun AnimateDeal(
                     DealCard(
                         modifier = Modifier
                             .graphicsLayer {
-                                translationX = cardIndex * scale.holeCardOffset.toFloat()
-                                rotationZ = cardIndex * scale.holeCardRotation
+                                translationX = cardIndex * scale.holeCardOffset.toPx()
+                                rotationZ = cardIndex * TableScale.HOLE_CARD_ROTATION
                             }
                             .requiredHeight(scale.cardHeight),
                         dealtCard = dealtCard,
@@ -74,9 +74,9 @@ fun AnimateDeal(
                 DealCard(
                     modifier = Modifier
                         .graphicsLayer {
-                            rotationZ = progress * 720f + currentCardIndex * scale.holeCardRotation * progress
+                            rotationZ = progress * 720f + currentCardIndex * TableScale.HOLE_CARD_ROTATION * progress
                             rotationY = flipRotationY
-                            translationX = currentCardIndex * scale.holeCardOffset.toFloat() * progress
+                            translationX = currentCardIndex * scale.holeCardOffset.toPx() * progress
                             cameraDistance = 12f * density
                         }
                         .requiredHeight(scale.cardHeight),

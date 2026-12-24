@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.aaronchancey.poker.kpoker.equity.ActionEv
 import com.aaronchancey.poker.kpoker.game.GamePhase
 import com.aaronchancey.poker.kpoker.player.PlayerState
@@ -50,11 +49,11 @@ fun ActionBar(
     }
     val isInHand = myPlayerState?.status in listOf(PlayerStatus.ACTIVE, PlayerStatus.ALL_IN)
 
-    val scale = LocalTableScale.current
+    val sizes = LocalControlSizes.current
 
-    if (scale.isMobile) {
+    if (sizes.isCompact) {
         MobileActionBar(
-            modifier = modifier.heightIn(min = scale.actionBarMinHeight),
+            modifier = modifier.heightIn(min = sizes.actionBarMinHeight),
             currentActor = currentActor,
             isMyTurn = isMyTurn,
             isInHand = isInHand,
@@ -65,7 +64,7 @@ fun ActionBar(
         )
     } else {
         DesktopActionBar(
-            modifier = modifier.heightIn(min = scale.actionBarMinHeight),
+            modifier = modifier.heightIn(min = sizes.actionBarMinHeight),
             currentActor = currentActor,
             isMyTurn = isMyTurn,
             isInHand = isInHand,
@@ -246,9 +245,9 @@ private fun PreActionCheckboxes(
     selectedPreAction: PreActionType?,
     onSelectPreAction: (PreActionType?) -> Unit,
 ) {
-    val scale = LocalTableScale.current
+    val sizes = LocalControlSizes.current
     Row(
-        horizontalArrangement = Arrangement.spacedBy(scale.buttonSpacing),
+        horizontalArrangement = Arrangement.spacedBy(sizes.buttonSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PreActionType.entries.forEach { preAction ->
@@ -259,7 +258,7 @@ private fun PreActionCheckboxes(
                     onSelectPreAction(if (checked) preAction else null)
                 },
             )
-            Text(preAction.label(isMobile = scale.isMobile))
+            Text(preAction.label(isMobile = sizes.isCompact))
         }
     }
 }

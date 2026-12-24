@@ -51,7 +51,7 @@ private fun BoxScope.PlayerNameplate(
         .align(Alignment.BottomCenter)
         .background(color = Color.White)
         .then(if (currentActor?.player?.id == player.player.id) Modifier.border(width = 2.dp, color = Color.Red) else Modifier)
-        .padding(4.dp),
+        .padding(LocalTableScale.current.nameplatePadding),
 ) {
     val scale = LocalTableScale.current
     val isSittingOut = player.status == PlayerStatus.SITTING_OUT
@@ -89,8 +89,8 @@ private fun HoleCards(hand: List<DealtCard>) {
             key(index) {
                 DealtCardView(
                     modifier = Modifier
-                        .offset { IntOffset(x = index * scale.holeCardOffset, y = 0) }
-                        .graphicsLayer { rotationZ = index * scale.holeCardRotation }
+                        .offset { IntOffset(x = (scale.holeCardOffset * index).roundToPx(), y = 0) }
+                        .graphicsLayer { rotationZ = index * TableScale.HOLE_CARD_ROTATION }
                         .requiredHeight(scale.cardHeight),
                     dealtCard = card,
                 )

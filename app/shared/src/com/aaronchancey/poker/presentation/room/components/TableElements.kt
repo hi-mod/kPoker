@@ -101,10 +101,8 @@ fun DealerButton(
     modifier: Modifier = Modifier,
     size: Dp = DEALER_BUTTON_SIZE.dp,
 ) {
-    val gradient = Brush.radialGradient(
-        colors = listOf(Color.LightGray, Color.White),
-        radius = size.value / 2,
-    )
+    // The default radius is half of the drawn size, in pixels.
+    val gradient = Brush.radialGradient(colors = listOf(Color.LightGray, Color.White))
 
     Box(
         modifier = modifier
