@@ -203,6 +203,28 @@ class CreateActionTest {
         }
     }
 
+    /** The small blind has 1 in the round and 99 in the stack, so the largest total bet is 100. */
+    @Test
+    fun engineRejectsNoLimitRaiseOneChipAboveStack() {
+        val game = startHeadsUpGame(LimitType.NO_LIMIT)
+        val request = checkNotNull(game.getActionRequest())
+
+        assertFailsWith<IllegalArgumentException> {
+            game.processAction(Action.Raise(request.playerId, amount = 99.0, totalBet = 101.0))
+        }
+    }
+
+    @Test
+    fun engineAcceptsNoLimitRaiseOfFullStack() {
+        val game = startHeadsUpGame(LimitType.NO_LIMIT)
+        val request = checkNotNull(game.getActionRequest())
+
+        game.processAction(request.createAction(ActionType.RAISE, playerChips = 99.0, betAmount = request.maximumBet))
+
+        assertEquals(100.0, game.currentState.bettingRound?.currentBet)
+        assertEquals(0.0, game.currentState.table.getPlayerSeat(request.playerId)?.playerState?.chips)
+    }
+
     @Test
     fun fixedLimitRefusesAllInFromDeepStack() {
         val game = startHeadsUpGame(LimitType.FIXED_LIMIT)

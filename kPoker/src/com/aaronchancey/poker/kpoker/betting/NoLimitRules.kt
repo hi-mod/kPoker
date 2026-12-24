@@ -18,7 +18,7 @@ class NoLimitRules(private val structure: BettingStructure) : BettingRules {
         minRaise: ChipAmount,
     ): BetLimits = BetLimits(
         minBet = if (currentBet > 0.0) currentBet else structure.minBet,
-        maxBet = playerState.chips,
+        maxBet = playerState.chips + playerState.currentBet,
         minRaise = currentBet + minRaise,
     )
 
