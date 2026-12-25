@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -52,7 +53,7 @@ fun ColumnScope.RoomControls(
         isLoading = uiState.isLoading,
         uiState = uiState,
         onTakeSeat = takeSeatHandler,
-        onIntent = onIntent,
+        actionBar = { RoomActionBar(state = uiState.toActionBarState(), onIntent = onIntent) },
     )
 
     if (isMobile) {
@@ -75,6 +76,30 @@ fun ColumnScope.RoomControls(
                 Text("Disconnect")
             }
         }
+    }
+}
+
+/**
+ * Connects [ActionBar] to [RoomIntent].
+ *
+ * The area keeps its minimum height when [state] is null. The table thus keeps its size when the
+ * player takes a seat or leaves it.
+ */
+@Composable
+private fun RoomActionBar(
+    state: ActionBarState?,
+    onIntent: (RoomIntent) -> Unit,
+) = Box(
+    modifier = Modifier.heightIn(min = LocalControlSizes.current.actionBarMinHeight),
+    propagateMinConstraints = true,
+) {
+    state?.let {
+        ActionBar(
+            state = it,
+            onAction = { action -> onIntent(RoomIntent.PerformAction(action)) },
+            onSelectPreAction = { preAction -> onIntent(RoomIntent.SelectPreAction(preAction)) },
+            onToggleSitOut = { onIntent(RoomIntent.ToggleSitOut) },
+        )
     }
 }
 

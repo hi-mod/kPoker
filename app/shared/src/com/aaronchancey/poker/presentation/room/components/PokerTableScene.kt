@@ -22,7 +22,6 @@ import com.aaronchancey.poker.kpoker.game.GameState
 import com.aaronchancey.poker.presentation.common.ObserveAsEvents
 import com.aaronchancey.poker.presentation.room.LocalRoomEffects
 import com.aaronchancey.poker.presentation.room.RoomEffect
-import com.aaronchancey.poker.presentation.room.RoomIntent
 import com.aaronchancey.poker.presentation.room.RoomUiState
 
 /**
@@ -32,12 +31,12 @@ import com.aaronchancey.poker.presentation.room.RoomUiState
  * - Table background with elliptical player seating
  * - Community cards and pot display at center
  * - Chip animations between seats and pot
- * - Player action bar at bottom
+ * - The [actionBar] content at the bottom
  *
  * @param isLoading Whether the room is in a loading state
  * @param uiState Current room UI state
  * @param onTakeSeat Callback when a player takes an empty seat
- * @param onIntent Handler for player action intents
+ * @param actionBar Content below the table
  */
 @Composable
 fun PokerTableScene(
@@ -45,7 +44,7 @@ fun PokerTableScene(
     isLoading: Boolean,
     uiState: RoomUiState,
     onTakeSeat: (Int) -> Unit,
-    onIntent: (RoomIntent) -> Unit,
+    actionBar: @Composable () -> Unit,
 ) = Column(
     modifier = modifier,
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -71,30 +70,29 @@ fun PokerTableScene(
             TableScale.forTable(maxWidth, maxHeight)
         }
 
-        // Provide scale to all descendant composables
-        CompositionLocalProvider(LocalTableScale provides scale) {
-            TableContent(
-                uiState = uiState,
-                isLoading = isLoading,
-                chipAnimationState = chipAnimationState,
-                dealCards = dealCards,
-                onDealComplete = { dealCards = 0 },
-                onTakeSeat = onTakeSeat,
-            )
+        uiState.gameState?.let { gameState ->
+            // Provide scale to all descendant composables
+            CompositionLocalProvider(LocalTableScale provides scale) {
+                TableContent(
+                    isLocalPlayerSeated = uiState.playerId?.let { gameState.table.getPlayerSeat(it) != null } == true,
+                    gameState = gameState,
+                    isLoading = isLoading,
+                    chipAnimationState = chipAnimationState,
+                    dealCards = dealCards,
+                    onDealComplete = { dealCards = 0 },
+                    onTakeSeat = onTakeSeat,
+                )
+            }
         }
     }
 
-    ActionBar(
-        currentActor = uiState.gameState?.currentActor,
-        uiState = uiState,
-        handDescription = uiState.handDescription,
-        onIntent = onIntent,
-    )
+    actionBar()
 }
 
 @Composable
 private fun BoxWithConstraintsScope.TableContent(
-    uiState: RoomUiState,
+    isLocalPlayerSeated: Boolean,
+    gameState: GameState,
     isLoading: Boolean,
     chipAnimationState: ChipAnimationState,
     dealCards: Int,
@@ -108,7 +106,7 @@ private fun BoxWithConstraintsScope.TableContent(
     val imageWidth = maxWidth - tablePadding * 2
     val imageHeight = maxHeight - tablePadding * 2
 
-    val playerCount = uiState.gameState?.table?.seats?.size ?: 1
+    val playerCount = gameState.table.seats.size
 
     // Rail ellipse proportions from pokerTable.svg (viewBox 1200x700, rail at cx=600 cy=330 rx=560 ry=290)
     val ellipse = remember(maxWidth, maxHeight, playerCount) {
@@ -129,12 +127,12 @@ private fun BoxWithConstraintsScope.TableContent(
     // Community cards and pot display
     LayoutCenteredAt(x = tableCenterX, y = maxHeight / 2) {
         val animatingTotal = chipAnimationState.animatingWinnings.sumOf { it.amount }
-        val displayedPot = (uiState.gameState?.totalPot ?: 0.0) - animatingTotal - chipAnimationState.completedWinningsTotal
+        val displayedPot = (gameState.totalPot) - animatingTotal - chipAnimationState.completedWinningsTotal
 
         TableCenter(
-            communityCards = uiState.gameState?.communityCards ?: emptyList(),
+            communityCards = gameState.communityCards,
             displayedPot = displayedPot,
-            rake = uiState.gameState?.rake ?: 0.0,
+            rake = gameState.rake,
             onMeasured = { newMeasurements ->
                 if (measurements != newMeasurements) {
                     measurements = newMeasurements
@@ -152,7 +150,7 @@ private fun BoxWithConstraintsScope.TableContent(
     val potCenter = tableCenterX to potCenterY
 
     AnimateDeal(
-        occupiedSeats = uiState.gameState?.table?.occupiedSeats ?: emptyList(),
+        occupiedSeats = gameState.table.occupiedSeats,
         ellipse = ellipse,
         dealCards = dealCards,
         tableCenterX = tableCenterX,
@@ -187,9 +185,9 @@ private fun BoxWithConstraintsScope.TableContent(
         fromPot = true,
     )
 
-    val dealerPosAnim = remember { Animatable((uiState.gameState?.dealerSeatNumber ?: 1).toFloat()) }
-    LaunchedEffect(uiState.gameState?.dealerSeatNumber) {
-        val targetSeat = uiState.gameState?.dealerSeatNumber ?: return@LaunchedEffect
+    val dealerPosAnim = remember { Animatable(gameState.dealerSeatNumber.toFloat()) }
+    LaunchedEffect(gameState.dealerSeatNumber) {
+        val targetSeat = gameState.dealerSeatNumber
         val current = dealerPosAnim.value
         val forwardDist = (targetSeat - current.toInt() + 9) % 9
         if (forwardDist > 0) {
@@ -198,17 +196,13 @@ private fun BoxWithConstraintsScope.TableContent(
     }
 
     if (dealCards <= 0) {
-        uiState.gameState?.let { gameState ->
-            val isLocalPlayerSeated = uiState.playerId?.let { gameState.table.getPlayerSeat(it) } != null
-
-            ShowPlayers(
-                gameState = gameState,
-                ellipse = ellipse,
-                isLoading = isLoading,
-                isLocalPlayerSeated = isLocalPlayerSeated,
-                onTakeSeat = onTakeSeat,
-            )
-        }
+        ShowPlayers(
+            gameState = gameState,
+            ellipse = ellipse,
+            isLoading = isLoading,
+            isLocalPlayerSeated = isLocalPlayerSeated,
+            onTakeSeat = onTakeSeat,
+        )
     }
 }
 

@@ -328,7 +328,9 @@ class GameSession(
             // Route to appropriate handler based on action type
             when (action) {
                 is Action.Show, is Action.Muck, is Action.Collect -> game.processShowdownAction(action)
-                else -> game.processAction(action)
+                else -> {
+                    game.processAction(action)
+                }
             }
 
             Result.success(Unit)
@@ -375,10 +377,15 @@ class GameSession(
     // === Query Methods ===
 
     fun isPlayerSeated(playerId: PlayerId): Boolean = game.currentState.table.getPlayerSeat(playerId) != null
+
     fun getPlayerSeat(playerId: PlayerId): Seat? = game.currentState.table.getPlayerSeat(playerId)
+
     fun getGameState(): GameState = game.currentState
+
     fun getActionRequest(): ActionRequest? = game.getActionRequest()
+
     fun getShowdownRequest(): ShowdownRequest? = game.getShowdownRequest()
+
     fun addGameEventListener(listener: (GameEvent) -> Unit) = game.addEventListener(listener)
 
     // === Info Methods ===
