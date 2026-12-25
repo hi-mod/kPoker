@@ -228,17 +228,19 @@ private fun BetAmountInput(
         )
     }
     val amountSlider = @Composable { modifier: Modifier ->
+        val sliderState = rememberSliderState(
+            value = currentAmount.toFloat(),
+            steps = steps,
+            trackRange = valueRange,
+        )
         Slider(
             modifier = modifier,
-            state = rememberSliderState(
-                value = currentAmount.toFloat(),
-                steps = steps,
-                trackRange = valueRange,
-            ),
+            state = sliderState,
             onValueChange = {
                 val snapped = (it / safeDenomination).roundToInt() * safeDenomination
                 textFieldState.setTextAndPlaceCursorAtEnd(snapped.toString())
                 onAmountChange(snapped)
+                sliderState.value = snapped.toFloat()
             },
         )
     }
